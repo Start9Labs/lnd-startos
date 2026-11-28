@@ -125,7 +125,7 @@ for t in iptables ip6tables; do
     $t -S $chain 2>/dev/null | grep -- "-i ${vpnIface} " | sed 's/^-A /-D /' | while read -r rule; do $t $rule; done
   done
   for chain in PREROUTING OUTPUT; do
-    $t -t mangle -S $chain 2>/dev/null | grep -E "0x0*ca6d|${vpnReplyMark}" | sed 's/^-A /-D /' | while read -r rule; do $t -t mangle $rule; done
+    $t -t mangle -S $chain 2>/dev/null | grep -E "0x0*${vpnReplyMark.toString(16)}|${vpnReplyMark}" | sed 's/^-A /-D /' | while read -r rule; do $t -t mangle $rule; done
   done
 done
 for fam in -4 -6; do
