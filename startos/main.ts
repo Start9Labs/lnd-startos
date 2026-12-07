@@ -449,7 +449,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               {
                 env: { ...env, KNOWN_HOSTS: pending.knownHosts },
                 timeout: IMPORT_TIMEOUT_MS,
-                abort: { abort: abort.reason, signal: abort },
+                abort,
               },
             )
             if (res.exitCode !== 0) {
@@ -590,7 +590,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       requires: [],
     })
 
-  const blockFetchError = async () => {
+  const blockFetchError = async (signal: AbortSignal) => {
     const now = Date.now()
     const probe = (blockProbe ??= {
       at: now,
@@ -603,6 +603,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     const res = await lndSub
       .exec(['sh', '-c', fetchTipBlock, 'sh', selfGrpcHost], {
         timeout: 120_000,
+        abort: signal,
       })
       .catch(() => null)
     if (!res) return probe.error
@@ -665,7 +666,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                     ],
                     {
                       timeout: 60_000,
-                      abort: { abort: abort.reason, signal: abort },
+                      abort,
                     },
                   )
                   if (res.exitCode !== 0) {
@@ -688,7 +689,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               ['sh', '-c', vpn ? vpnUpScript : vpnDownScript],
               {
                 timeout: 60_000,
-                abort: { abort: abort.reason, signal: abort },
+                abort,
               },
             )
             if (res.exitCode !== 0) {
@@ -1013,7 +1014,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       .addHealthCheck('sync-progress', {
         ready: {
           display: i18n('Network and Graph Sync Progress'),
-          fn: async () => {
+          fn: async (signal) => {
             const startedAt = Date.now()
             let res
             try {
@@ -1026,7 +1027,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                   `--rpcserver=${selfGrpcHost}`,
                   'getinfo',
                 ],
-                { timeout: 30_000 },
+                { timeout: 30_000, abort: signal },
               )
             } catch (error) {
               warnSyncProbe('sync-progress: lncli getinfo threw', {
@@ -1059,7 +1060,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               if (info.synced_to_chain) {
                 blockProbe = null
               } else if (useBitcoind) {
-                const error = await blockFetchError()
+                const error = await blockFetchError(signal)
                 if (error !== null) {
                   return {
                     message: i18n(
@@ -1145,7 +1146,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                   const run = (command: string[], timeout: number) =>
                     subcontainer.exec(command, {
                       timeout,
-                      abort: { abort: abort.reason, signal: abort },
+                      abort,
                     })
                   const tail = (out: unknown) =>
                     String(out).trim().split('\n').slice(-2).join(' ')
@@ -1301,7 +1302,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                   starting: 5_000,
                   failure: 30_000,
                 }),
-                fn: async () => {
+                fn: async (signal) => {
                   const noHandshake = () => {
                     const ageMs = Date.now() - vpnStartedAt
                     return ageMs > handshakeStaleMs
@@ -1323,7 +1324,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                   try {
                     res = await lndSub.exec(
                       ['wg', 'show', vpnIface, 'latest-handshakes'],
-                      { timeout: 10_000 },
+                      { timeout: 10_000, abort: signal },
                     )
                   } catch {
                     return noHandshake()
@@ -1376,7 +1377,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                         'add',
                         tower,
                       ],
-                      { abort: { abort: abort.reason, signal: abort } },
+                      { abort },
                     )
 
                     if (
@@ -1405,7 +1406,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             while (!abort.aborted) {
               const res = await subcontainer.exec(
                 ['sh', '-c', exportCredentials],
-                { abort: { abort: abort.reason, signal: abort } },
+                { abort },
               )
               if (res.exitCode === 0) return null
               console.log(

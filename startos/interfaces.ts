@@ -45,6 +45,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     gRPCPort,
     {
       protocol: null,
+      transport: 'tcp',
       addSsl: null,
       preferredExternalPort: gRPCPort,
       secure: { ssl: true },
@@ -54,6 +55,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     peerPort,
     {
       protocol: null,
+      transport: 'tcp',
       addSsl: null,
       preferredExternalPort: peerPort,
       secure: { ssl: false },
@@ -64,6 +66,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     watchtowerHostId,
   ).bindPort(watchtowerPort, {
     protocol: null,
+    transport: 'tcp',
     addSsl: null,
     preferredExternalPort: watchtowerPort,
     secure: { ssl: false },
