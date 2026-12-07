@@ -23,19 +23,24 @@ const inputSpec = async ({
   effects: T.Effects
   prefill: unknown | null
 }) => {
-  // The UI merges a task's prefill over the form, so a task may set these only to their defaults; it never ticks the acknowledgement.
-  const preset = prefill as {
+  const preset = (prefill ?? {}) as {
     invoice?: unknown
     amount?: { selection?: unknown; value?: object }
     'max-fee-percent'?: unknown
     confirmed?: unknown
-  } | null
+  }
+  const {
+    amount,
+    'max-fee-percent': fee = defaultFeePercent,
+    confirmed = false,
+  } = preset
+  // Legacy tasks may prefill an unchecked acknowledgement.
   if (
-    (preset?.amount !== undefined &&
-      (preset.amount?.selection !== 'invoice' ||
-        Object.keys(preset.amount.value ?? {}).length)) ||
-    (preset?.['max-fee-percent'] ?? defaultFeePercent) !== defaultFeePercent ||
-    (preset?.confirmed ?? false) !== false
+    (amount !== undefined &&
+      (amount?.selection !== 'invoice' ||
+        Object.keys(amount.value ?? {}).length)) ||
+    fee !== defaultFeePercent ||
+    confirmed !== false
   ) {
     throw new Error(
       i18n(
@@ -44,7 +49,7 @@ const inputSpec = async ({
     )
   }
   const invoice =
-    typeof preset?.invoice === 'string' ? preset.invoice.trim() : null
+    typeof preset.invoice === 'string' ? preset.invoice.trim() : null
   const decoded = invoice ? await decodePayReq(effects, invoice) : null
   if (invoice && decoded && effects.eventId) {
     reviewedInvoices.set(effects.eventId, { invoice, decoded })

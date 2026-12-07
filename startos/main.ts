@@ -506,10 +506,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
             await startupFlagsJson.merge(effects, { importPending: false })
             return null
           } catch (e) {
-            // A oneshot's own health is internal to the chain — the SDK
-            // publishes nothing for it — so every exit path has to leave this
-            // check at a terminal result of its own, or a failed import shows
-            // as an idle service.
+            if (abort.aborted) throw e
+            // The SDK does not publish the oneshot's failure status.
             await sdk.setHealth(effects, {
               id: 'import',
               name,
@@ -599,13 +597,15 @@ export const main = sdk.setupMain(async ({ effects }) => {
       notified: false,
     })
     if (now - probe.at < BLOCK_PROBE_INTERVAL_MS) return probe.error
-    probe.at = now
     const res = await lndSub
       .exec(['sh', '-c', fetchTipBlock, 'sh', selfGrpcHost], {
         timeout: 120_000,
         abort: signal,
       })
       .catch(() => null)
+    // A cancelled probe does not advance the failure count or cooldown.
+    signal.throwIfAborted()
+    probe.at = now
     if (!res) return probe.error
     if (String(res.stdout).trim() === 'fetched') {
       probe.error = null
@@ -646,8 +646,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
     const vpnStartedAt = Date.now()
     let lastLndState: string | null = null
     // A timeout means LND accepted the connection, so its last answer still stands.
-    const lndStateNow = async () => {
+    const lndStateNow = async (signal: AbortSignal) => {
       const state = await getLndState(STATE_TIMED_OUT)
+      signal.throwIfAborted()
       if (state !== STATE_TIMED_OUT) lastLndState = state
       return { state: lastLndState, slow: state === STATE_TIMED_OUT }
     }
@@ -707,8 +708,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
         subcontainer: lndSub,
         ready: {
           display: i18n('LND Server'),
-          fn: async () => {
-            const { state, slow } = await lndStateNow()
+          fn: async (signal) => {
+            const { state, slow } = await lndStateNow(signal)
             // Any non-success here stops every daemon that requires `lnd`.
             // WAITING_TO_START (255) is earliest in the state machine — the
             // wallet unlocker sub-server isn't up yet, so don't let the
@@ -979,8 +980,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
             starting: 1_000,
             failure: 10_000,
           }),
-          fn: async () => {
-            const { state } = await lndStateNow()
+          fn: async (signal) => {
+            const { state } = await lndStateNow(signal)
             if (state === 'LOCKED' && unlockError) {
               return {
                 result: 'failure',
@@ -1030,6 +1031,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                 { timeout: 30_000, abort: signal },
               )
             } catch (error) {
+              signal.throwIfAborted()
               warnSyncProbe('sync-progress: lncli getinfo threw', {
                 durationMs: Date.now() - startedAt,
                 error: utils.asError(error),
@@ -1044,6 +1046,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               // genuine crash separately.
               return { message: i18n('LND is starting…'), result: 'starting' }
             }
+            signal.throwIfAborted()
             if (
               res.exitCode === 0 &&
               res.stdout !== '' &&
@@ -1123,7 +1126,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             )
 
             // getinfo's start-up refusal changes wording per LND release; /v1/state doesn't.
-            if ((await lndStateNow()).state === 'SERVER_ACTIVE') {
+            if ((await lndStateNow(signal)).state === 'SERVER_ACTIVE') {
               return {
                 message: i18n('LND is running but not responding'),
                 result: 'loading',
