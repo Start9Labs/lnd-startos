@@ -23,19 +23,19 @@ const inputSpec = async ({
   effects: T.Effects
   prefill: unknown | null
 }) => {
-  // The UI merges a task's prefill over the form, so a task may set these only to their defaults.
+  // The UI merges a task's prefill over the form, so a task may set these only to their defaults; it never ticks the acknowledgement.
   const preset = prefill as {
     invoice?: unknown
     amount?: { selection?: unknown; value?: object }
     'max-fee-percent'?: unknown
-    acknowledged?: unknown
+    confirmed?: unknown
   } | null
   if (
     (preset?.amount !== undefined &&
       (preset.amount?.selection !== 'invoice' ||
         Object.keys(preset.amount.value ?? {}).length)) ||
     (preset?.['max-fee-percent'] ?? defaultFeePercent) !== defaultFeePercent ||
-    preset?.acknowledged !== undefined
+    (preset?.confirmed ?? false) !== false
   ) {
     throw new Error(
       i18n(
@@ -111,7 +111,7 @@ const inputSpec = async ({
       units: '%',
       placeholder: null,
     }),
-    acknowledged: Value.acknowledgement({
+    confirmed: Value.acknowledgement({
       name: i18n(
         'I decoded this invoice and confirmed its amount and destination',
       ),
