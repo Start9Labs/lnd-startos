@@ -20,6 +20,8 @@ export const { createBackup, restoreInit } = sdk.setupBackups(
           'data/chain/bitcoin/mainnet/block_headers.bin',
           'data/chain/bitcoin/mainnet/reg_filter_headers.bin',
           'logs',
+          // Copies the SDK sets aside of config files it couldn't parse.
+          '*.unparseable-*',
           '.channel-backup-state.json',
           '.channel-backup-email.json',
           '.channel-backup.lock',
