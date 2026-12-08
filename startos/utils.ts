@@ -82,13 +82,13 @@ export const publicDir = '/mnt/public'
 
 export const mainMounts = sdk.Mounts.of()
   .mountVolume({
-    volumeId: 'main',
+    volume: sdk.volumes.main,
     subpath: null,
     mountpoint: lndDataDir,
     readonly: false,
   })
   .mountVolume({
-    volumeId: 'public',
+    volume: sdk.volumes.public,
     subpath: null,
     mountpoint: publicDir,
     readonly: false,
