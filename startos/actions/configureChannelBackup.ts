@@ -436,7 +436,7 @@ const gdriveFields = {
     description: i18n(
       'From Google Cloud Console (Drive API, Desktop app). Publish the app before signing in, or Google ends the sign-in after 7 days. Publishing needs a home page, a privacy policy link and an authorized domain under Branding, and no logo.',
     ),
-    default: '',
+    default: null,
     required: false,
   }),
   'gdrive-client-secret': sdk.Value.text({
@@ -444,7 +444,7 @@ const gdriveFields = {
     description: i18n(
       'From Google Cloud Console. Leave blank to keep the stored one.',
     ),
-    default: '',
+    default: null,
     masked: true,
     required: false,
   }),
@@ -453,7 +453,7 @@ const gdriveFields = {
     description: i18n(
       'From the OAuth redirect: the code= value, or the whole URL.',
     ),
-    default: '',
+    default: null,
     masked: true,
     required: false,
   }),
@@ -462,7 +462,7 @@ const gdriveFields = {
     description: i18n(
       'Optional. Paste a refresh token you already have; a new authorization code takes precedence. Leave blank to keep the stored one.',
     ),
-    default: '',
+    default: null,
     masked: true,
     required: false,
   }),
@@ -478,7 +478,7 @@ const dropboxFields = {
   'dropbox-client-id': sdk.Value.text({
     name: i18n('App Key'),
     description: i18n('From the Dropbox App Console.'),
-    default: '',
+    default: null,
     required: false,
   }),
   'dropbox-client-secret': sdk.Value.text({
@@ -486,14 +486,14 @@ const dropboxFields = {
     description: i18n(
       'From the Dropbox App Console. Leave blank to keep the stored one.',
     ),
-    default: '',
+    default: null,
     masked: true,
     required: false,
   }),
   'dropbox-auth-code': sdk.Value.text({
     name: i18n('Authorization Code'),
     description: i18n('The code Dropbox displays after you approve the app.'),
-    default: '',
+    default: null,
     masked: true,
     required: false,
   }),
@@ -502,7 +502,7 @@ const dropboxFields = {
     description: i18n(
       'Optional. Paste a refresh token you already have; a new authorization code takes precedence. Leave blank to keep the stored one.',
     ),
-    default: '',
+    default: null,
     masked: true,
     required: false,
   }),
@@ -520,13 +520,13 @@ const nextcloudFields = {
     description: i18n(
       'The address you open Nextcloud at, such as https://cloud.example.com. Its WebDAV address works too.',
     ),
-    default: '',
+    default: null,
     required: false,
   }),
   'nextcloud-user': sdk.Value.text({
     name: i18n('Username'),
     description: i18n('Your Nextcloud login.'),
-    default: '',
+    default: null,
     required: false,
   }),
   'nextcloud-pass': sdk.Value.text({
@@ -534,7 +534,7 @@ const nextcloudFields = {
     description: i18n(
       'An app password (Settings, then Security). Leave blank to keep the stored one.',
     ),
-    default: '',
+    default: null,
     masked: true,
     required: false,
   }),
@@ -557,13 +557,13 @@ const sftpCommon = {
   'sftp-host': sdk.Value.text({
     name: i18n('Host'),
     description: i18n('Hostname or IP of the SFTP server.'),
-    default: '',
+    default: null,
     required: false,
   }),
   'sftp-user': sdk.Value.text({
     name: i18n('Username'),
     description: i18n('Login username.'),
-    default: '',
+    default: null,
     required: false,
   }),
   'sftp-port': sdk.Value.text({
@@ -613,7 +613,7 @@ const sftpFields = {
             description: i18n(
               'Login password. Leave blank to keep the stored one.',
             ),
-            default: '',
+            default: null,
             masked: true,
             required: false,
           }),
@@ -628,7 +628,7 @@ const sftpFields = {
             description: i18n(
               'The whole OpenSSH private key without a passphrase, including its BEGIN and END lines. Leave blank to keep the stored one.',
             ),
-            default: '',
+            default: null,
             required: false,
             masked: true,
             patterns: [
@@ -651,7 +651,7 @@ const emailFields = {
     description: i18n(
       "Hostname of your mail provider's SMTP server, such as smtp.example.com.",
     ),
-    default: '',
+    default: null,
     required: false,
   }),
   'email-port': sdk.Value.text({
@@ -667,7 +667,7 @@ const emailFields = {
     description: i18n(
       'The login the SMTP server expects. Leave blank for a server that needs no login.',
     ),
-    default: '',
+    default: null,
     required: false,
   }),
   'email-pass': sdk.Value.text({
@@ -675,7 +675,7 @@ const emailFields = {
     description: i18n(
       'SMTP password, or an app password where the provider requires one. Leave blank to keep the stored one.',
     ),
-    default: '',
+    default: null,
     masked: true,
     required: false,
   }),
@@ -684,7 +684,7 @@ const emailFields = {
     description: i18n(
       'The address mail is sent from, such as you@example.com. It must be one your SMTP server allows you to send as.',
     ),
-    default: '',
+    default: null,
     required: false,
   }),
   'email-to': sdk.Value.text({
@@ -692,7 +692,7 @@ const emailFields = {
     description: i18n(
       'Recipient addresses separated by commas. Several mailboxes at different providers are better than one.',
     ),
-    default: '',
+    default: null,
     required: false,
   }),
   'email-subject': sdk.Value.text({
@@ -700,7 +700,7 @@ const emailFields = {
     description: i18n(
       'Leave blank for a subject that names the time the copy was sent.',
     ),
-    default: '',
+    default: null,
     required: false,
   }),
   'email-body': sdk.Value.textarea({
@@ -708,7 +708,7 @@ const emailFields = {
     description: i18n(
       'Sent above the attachment. Leave blank for a message that explains what the attachment is.',
     ),
-    default: '',
+    default: null,
     required: false,
   }),
 }
@@ -789,27 +789,27 @@ export const configureChannelBackup = sdk.Action.withInput(
       gdrive: {
         enabled: !!g?.enabled,
         forget: false,
-        'gdrive-client-id': g?.clientId || '',
-        'gdrive-client-secret': '',
-        'gdrive-auth-code': '',
-        'gdrive-refresh-token': '',
+        'gdrive-client-id': g?.clientId || null,
+        'gdrive-client-secret': null,
+        'gdrive-auth-code': null,
+        'gdrive-refresh-token': null,
         'gdrive-path': g?.path || backupFolderDefault,
       },
       dropbox: {
         enabled: !!d?.enabled,
         forget: false,
-        'dropbox-client-id': d?.clientId || '',
-        'dropbox-client-secret': '',
-        'dropbox-auth-code': '',
-        'dropbox-refresh-token': '',
+        'dropbox-client-id': d?.clientId || null,
+        'dropbox-client-secret': null,
+        'dropbox-auth-code': null,
+        'dropbox-refresh-token': null,
         'dropbox-path': d?.path || backupFolderDefault,
       },
       nextcloud: {
         enabled: !!n?.enabled,
         forget: false,
-        'nextcloud-url': n?.url || '',
-        'nextcloud-user': n?.user || '',
-        'nextcloud-pass': '',
+        'nextcloud-url': n?.url || null,
+        'nextcloud-user': n?.user || null,
+        'nextcloud-pass': null,
         'nextcloud-insecure-tls': !!n?.insecureTls,
         'nextcloud-path': n?.path || backupFolderDefault,
       },
@@ -819,29 +819,29 @@ export const configureChannelBackup = sdk.Action.withInput(
         auth: {
           selection: s?.authType === 'key' ? 'key' : 'password',
           value: {
-            'sftp-host': s?.host || '',
-            'sftp-user': s?.user || '',
+            'sftp-host': s?.host || null,
+            'sftp-user': s?.user || null,
             'sftp-port': s?.port || '22',
             'sftp-path': s?.path || backupFolderDefault,
             'sftp-host-key-verified': !!s?.hostKeyVerified,
             'sftp-trust-new-host-key': false,
             ...(s?.authType === 'key'
-              ? { 'sftp-key': '' }
-              : { 'sftp-pass': '' }),
+              ? { 'sftp-key': null }
+              : { 'sftp-pass': null }),
           },
         },
       },
       email: {
         enabled: !!e?.enabled,
         forget: false,
-        'email-server': e?.host || '',
+        'email-server': e?.host || null,
         'email-port': e?.port || '587',
-        'email-user': e?.user || '',
-        'email-pass': '',
-        'email-from': e?.from || '',
-        'email-to': e?.to || '',
-        'email-subject': e?.subject || '',
-        'email-body': e?.body || '',
+        'email-user': e?.user || null,
+        'email-pass': null,
+        'email-from': e?.from || null,
+        'email-to': e?.to || null,
+        'email-subject': e?.subject || null,
+        'email-body': e?.body || null,
       },
     } as any
   },

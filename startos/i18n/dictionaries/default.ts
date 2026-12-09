@@ -575,8 +575,7 @@ const dict = {
   'Payment hash': 593,
   'Amountless invoice to ${destination}; enter the amount below.': 594,
   'Invoice details: ${amount} sats to ${destination}.': 595,
-  'I verified the amount and destination': 596,
-  'Confirm these details before sending. Lightning payments cannot be reversed.': 597,
+  'I decoded this invoice and confirmed its amount and destination': 596,
   'The invoice changed after review. Reopen the action and verify its details.': 598,
   'LND restarts if it is running, then clears its record of on-chain wallet transactions and rescans the blockchain to rebuild it.': 603,
   'The copy of channel.backup on every enabled target is replaced with the current one.': 604,
@@ -631,7 +630,7 @@ const dict = {
   'LND could not create the wallet: ${error}': 660,
 
   // actions/decodeInvoice.ts
-  'Check them first with Decode Invoice. Lightning payments cannot be reversed.': 661,
+  'Decode it with Decode Invoice, or another decoder you trust, and check the amount and destination. Lightning payments cannot be reversed.': 661,
   'Decode Invoice': 662,
   'Show what a Lightning invoice asks for before you pay it. Nothing is paid.': 663,
   'Amountless: you enter the amount when you pay': 664,

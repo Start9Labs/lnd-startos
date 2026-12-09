@@ -449,7 +449,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               {
                 env: { ...env, KNOWN_HOSTS: pending.knownHosts },
                 timeout: IMPORT_TIMEOUT_MS,
-                abort: { abort: abort.reason, signal: abort },
+                abort,
               },
             )
             if (res.exitCode !== 0) {
@@ -506,10 +506,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
             await startupFlagsJson.merge(effects, { importPending: false })
             return null
           } catch (e) {
-            // A oneshot's own health is internal to the chain — the SDK
-            // publishes nothing for it — so every exit path has to leave this
-            // check at a terminal result of its own, or a failed import shows
-            // as an idle service.
+            if (abort.aborted) throw e
+            // The SDK does not publish the oneshot's failure status.
             await sdk.setHealth(effects, {
               id: 'import',
               name,
@@ -590,7 +588,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       requires: [],
     })
 
-  const blockFetchError = async () => {
+  const blockFetchError = async (signal: AbortSignal) => {
     const now = Date.now()
     const probe = (blockProbe ??= {
       at: now,
@@ -599,12 +597,15 @@ export const main = sdk.setupMain(async ({ effects }) => {
       notified: false,
     })
     if (now - probe.at < BLOCK_PROBE_INTERVAL_MS) return probe.error
-    probe.at = now
     const res = await lndSub
       .exec(['sh', '-c', fetchTipBlock, 'sh', selfGrpcHost], {
         timeout: 120_000,
+        abort: signal,
       })
       .catch(() => null)
+    // A cancelled probe does not advance the failure count or cooldown.
+    signal.throwIfAborted()
+    probe.at = now
     if (!res) return probe.error
     if (String(res.stdout).trim() === 'fetched') {
       probe.error = null
@@ -645,8 +646,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
     const vpnStartedAt = Date.now()
     let lastLndState: string | null = null
     // A timeout means LND accepted the connection, so its last answer still stands.
-    const lndStateNow = async () => {
+    const lndStateNow = async (signal: AbortSignal) => {
       const state = await getLndState(STATE_TIMED_OUT)
+      signal.throwIfAborted()
       if (state !== STATE_TIMED_OUT) lastLndState = state
       return { state: lastLndState, slow: state === STATE_TIMED_OUT }
     }
@@ -665,7 +667,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                     ],
                     {
                       timeout: 60_000,
-                      abort: { abort: abort.reason, signal: abort },
+                      abort,
                     },
                   )
                   if (res.exitCode !== 0) {
@@ -688,7 +690,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               ['sh', '-c', vpn ? vpnUpScript : vpnDownScript],
               {
                 timeout: 60_000,
-                abort: { abort: abort.reason, signal: abort },
+                abort,
               },
             )
             if (res.exitCode !== 0) {
@@ -706,8 +708,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
         subcontainer: lndSub,
         ready: {
           display: i18n('LND Server'),
-          fn: async () => {
-            const { state, slow } = await lndStateNow()
+          fn: async (signal) => {
+            const { state, slow } = await lndStateNow(signal)
             // Any non-success here stops every daemon that requires `lnd`.
             // WAITING_TO_START (255) is earliest in the state machine — the
             // wallet unlocker sub-server isn't up yet, so don't let the
@@ -978,8 +980,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
             starting: 1_000,
             failure: 10_000,
           }),
-          fn: async () => {
-            const { state } = await lndStateNow()
+          fn: async (signal) => {
+            const { state } = await lndStateNow(signal)
             if (state === 'LOCKED' && unlockError) {
               return {
                 result: 'failure',
@@ -1013,7 +1015,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       .addHealthCheck('sync-progress', {
         ready: {
           display: i18n('Network and Graph Sync Progress'),
-          fn: async () => {
+          fn: async (signal) => {
             const startedAt = Date.now()
             let res
             try {
@@ -1026,9 +1028,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
                   `--rpcserver=${selfGrpcHost}`,
                   'getinfo',
                 ],
-                { timeout: 30_000 },
+                { timeout: 30_000, abort: signal },
               )
             } catch (error) {
+              signal.throwIfAborted()
               warnSyncProbe('sync-progress: lncli getinfo threw', {
                 durationMs: Date.now() - startedAt,
                 error: utils.asError(error),
@@ -1043,6 +1046,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               // genuine crash separately.
               return { message: i18n('LND is starting…'), result: 'starting' }
             }
+            signal.throwIfAborted()
             if (
               res.exitCode === 0 &&
               res.stdout !== '' &&
@@ -1059,7 +1063,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               if (info.synced_to_chain) {
                 blockProbe = null
               } else if (useBitcoind) {
-                const error = await blockFetchError()
+                const error = await blockFetchError(signal)
                 if (error !== null) {
                   return {
                     message: i18n(
@@ -1122,7 +1126,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             )
 
             // getinfo's start-up refusal changes wording per LND release; /v1/state doesn't.
-            if ((await lndStateNow()).state === 'SERVER_ACTIVE') {
+            if ((await lndStateNow(signal)).state === 'SERVER_ACTIVE') {
               return {
                 message: i18n('LND is running but not responding'),
                 result: 'loading',
@@ -1145,7 +1149,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                   const run = (command: string[], timeout: number) =>
                     subcontainer.exec(command, {
                       timeout,
-                      abort: { abort: abort.reason, signal: abort },
+                      abort,
                     })
                   const tail = (out: unknown) =>
                     String(out).trim().split('\n').slice(-2).join(' ')
@@ -1301,7 +1305,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                   starting: 5_000,
                   failure: 30_000,
                 }),
-                fn: async () => {
+                fn: async (signal) => {
                   const noHandshake = () => {
                     const ageMs = Date.now() - vpnStartedAt
                     return ageMs > handshakeStaleMs
@@ -1323,7 +1327,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                   try {
                     res = await lndSub.exec(
                       ['wg', 'show', vpnIface, 'latest-handshakes'],
-                      { timeout: 10_000 },
+                      { timeout: 10_000, abort: signal },
                     )
                   } catch {
                     return noHandshake()
@@ -1376,7 +1380,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                         'add',
                         tower,
                       ],
-                      { abort: { abort: abort.reason, signal: abort } },
+                      { abort },
                     )
 
                     if (
@@ -1405,7 +1409,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             while (!abort.aborted) {
               const res = await subcontainer.exec(
                 ['sh', '-c', exportCredentials],
-                { abort: { abort: abort.reason, signal: abort } },
+                { abort },
               )
               if (res.exitCode === 0) return null
               console.log(

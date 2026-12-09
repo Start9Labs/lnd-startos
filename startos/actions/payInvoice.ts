@@ -23,19 +23,24 @@ const inputSpec = async ({
   effects: T.Effects
   prefill: unknown | null
 }) => {
-  // The UI merges a task's prefill over the form, so a task may set these only to their defaults.
-  const preset = prefill as {
+  const preset = (prefill ?? {}) as {
     invoice?: unknown
     amount?: { selection?: unknown; value?: object }
     'max-fee-percent'?: unknown
     confirmed?: unknown
-  } | null
+  }
+  const {
+    amount,
+    'max-fee-percent': fee = defaultFeePercent,
+    confirmed = false,
+  } = preset
+  // Legacy tasks may prefill an unchecked acknowledgement.
   if (
-    (preset?.amount !== undefined &&
-      (preset.amount?.selection !== 'invoice' ||
-        Object.keys(preset.amount.value ?? {}).length)) ||
-    (preset?.['max-fee-percent'] ?? defaultFeePercent) !== defaultFeePercent ||
-    (preset?.confirmed ?? false) !== false
+    (amount !== undefined &&
+      (amount?.selection !== 'invoice' ||
+        Object.keys(amount.value ?? {}).length)) ||
+    fee !== defaultFeePercent ||
+    confirmed !== false
   ) {
     throw new Error(
       i18n(
@@ -44,7 +49,7 @@ const inputSpec = async ({
     )
   }
   const invoice =
-    typeof preset?.invoice === 'string' ? preset.invoice.trim() : null
+    typeof preset.invoice === 'string' ? preset.invoice.trim() : null
   const decoded = invoice ? await decodePayReq(effects, invoice) : null
   if (invoice && decoded && effects.eventId) {
     reviewedInvoices.set(effects.eventId, { invoice, decoded })
@@ -111,12 +116,13 @@ const inputSpec = async ({
       units: '%',
       placeholder: null,
     }),
-    confirmed: Value.toggle({
-      name: i18n('I verified the amount and destination'),
-      description: i18n(
-        'Check them first with Decode Invoice. Lightning payments cannot be reversed.',
+    confirmed: Value.acknowledgement({
+      name: i18n(
+        'I decoded this invoice and confirmed its amount and destination',
       ),
-      default: false,
+      description: i18n(
+        'Decode it with Decode Invoice, or another decoder you trust, and check the amount and destination. Lightning payments cannot be reversed.',
+      ),
     }),
   })
 }
@@ -165,13 +171,6 @@ export const payInvoice = sdk.Action.withInput(
   inputSpec,
   async ({ effects }) => ({}),
   async ({ effects, input }): Promise<T.ActionResult & { version: '1' }> => {
-    if (!input.confirmed) {
-      throw new Error(
-        i18n(
-          'Confirm these details before sending. Lightning payments cannot be reversed.',
-        ),
-      )
-    }
     const invoice = input.invoice.trim()
     const reviewed = effects.eventId
       ? reviewedInvoices.get(effects.eventId)

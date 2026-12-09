@@ -7,6 +7,7 @@ import {
   zmqPortBlock as btcZmqPortBlock,
   zmqPortTransaction as btcZmqPortTransaction,
 } from 'bitcoin-core-startos/startos/utils'
+import { setTimeout as delay } from 'node:timers/promises'
 import { i18n } from './i18n'
 import { gRPCPort, restPort } from './interfaces'
 import { sdk } from './sdk'
@@ -81,13 +82,13 @@ export const publicDir = '/mnt/public'
 
 export const mainMounts = sdk.Mounts.of()
   .mountVolume({
-    volumeId: 'main',
+    volume: sdk.volumes.main,
     subpath: null,
     mountpoint: lndDataDir,
     readonly: false,
   })
   .mountVolume({
-    volumeId: 'public',
+    volume: sdk.volumes.public,
     subpath: null,
     mountpoint: publicDir,
     readonly: false,
@@ -182,18 +183,13 @@ export const seedGrid = (words: string[]) => {
   ).join('\n')
 }
 
-export function sleep(ms: number, abort?: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    abort?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        resolve()
-      },
-      { once: true },
-    )
-  })
+/** Resolves early on cancellation, including with an already-aborted signal. */
+export async function sleep(ms: number, abort?: AbortSignal) {
+  try {
+    await delay(ms, undefined, { signal: abort })
+  } catch (error) {
+    if (!(error instanceof Error && error.name === 'AbortError')) throw error
+  }
 }
 
 export const channelBackupPath = `${lndDataDir}/data/chain/bitcoin/mainnet/channel.backup`

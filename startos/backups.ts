@@ -5,8 +5,9 @@ export const { createBackup, restoreInit } = sdk.setupBackups(
   async ({ effects }) =>
     sdk.Backups.ofVolumes('main')
       .setOptions({
-        // pwd.dat must remain unexcluded for deletion from existing backup targets.
         exclude: [
+          // StartOS 0.3.5's cleartext wallet password; the migrations delete it.
+          'pwd.dat',
           // Holds nothing a restore needs — setPostRestore and seedFiles
           // recreate it with what restore requires, and needsSqliteMigration
           // decides from files on disk — while importPending can hold an
@@ -19,6 +20,8 @@ export const { createBackup, restoreInit } = sdk.setupBackups(
           'data/chain/bitcoin/mainnet/block_headers.bin',
           'data/chain/bitcoin/mainnet/reg_filter_headers.bin',
           'logs',
+          // Copies the SDK sets aside of config files it couldn't parse.
+          '*.unparseable-*',
           '.channel-backup-state.json',
           '.channel-backup-email.json',
           '.channel-backup.lock',
