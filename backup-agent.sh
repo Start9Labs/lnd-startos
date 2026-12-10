@@ -10,6 +10,8 @@
 #
 # Every mode exits 7 until LND reports the node's identity, which names the
 # node's folder on each target.
+#
+# VOLUME_DIR and VOLUME_PROBLEM apply only to the saved VOLUME_ID.
 # shellcheck disable=SC2016
 set -u
 umask 077
@@ -29,12 +31,14 @@ CONFIG_SNAP="$WORK/config.json"
 REMOTES="$WORK/remotes"
 FAILURES="$WORK/failures"
 OBJECT=channel.backup
+RCLONE_TARGETS='gdrive dropbox nextcloud sftp'
 MAX_SCB_BYTES=$((16 * 1024 * 1024))
 MAX_CONFIG_BYTES=$((256 * 1024))
 POLL=10
 RETRY_SECS=300
 BACKSTOP_SECS=86400
 WATCH_RUN_SECS=600
+SCB_READ_SECS=30
 ONCE_SECS=95
 CLEANUP_SECS=5
 KILL_GRACE_SECS=1
@@ -199,8 +203,14 @@ validate_config() {
         (.body | type == "string" and length <= 4096 and
           (test("[\\x00-\\x08\\x0b-\\x1f\\x7f]") | not))
       );
+    def volume:
+      . == null or (
+        type == "object" and (.enabled | type == "boolean") and
+        (.volumeId | line(2048)) and (.path | path)
+      );
     (.gdrive | oauth) and (.dropbox | oauth) and
-    (.nextcloud | nextcloud) and (.sftp | sftp) and (.email | email)
+    (.nextcloud | nextcloud) and (.sftp | sftp) and (.email | email) and
+    (.volume | volume)
   ' "$CONFIG_SNAP" >/dev/null 2>&1
 }
 
@@ -235,19 +245,25 @@ has_creds() {
         [ -n "$(cfg '.email.from // empty')" ] &&
         [ -n "$(cfg '.email.to // empty')" ]
       ;;
+    volume)
+      [ -n "$(cfg '.volume.volumeId // empty')" ]
+      ;;
     *)
       return 1
       ;;
   esac
 }
 
+target_folder() {
+  _folder=$(cfg ".$1.path // empty")
+  printf '%s\n' "${_folder:-lnd-channel-backups}"
+}
+
 generate_remotes() {
   : > "$REMOTES" || return 1
-  for _provider in gdrive dropbox nextcloud sftp; do
+  for _provider in $RCLONE_TARGETS; do
     [ "$(cfg ".$_provider.enabled // false")" = true ] || continue
-    _provider_path=$(cfg ".$_provider.path // empty")
-    [ -n "$_provider_path" ] || _provider_path=lnd-channel-backups
-    printf '%s:%s\n' "$_provider" "$_provider_path" >> "$REMOTES" || return 1
+    printf '%s:%s\n' "$_provider" "$(target_folder "$_provider")" >> "$REMOTES" || return 1
   done
 }
 
@@ -570,10 +586,65 @@ EOF
   return 0
 }
 
+volume_dir() { printf '%s/%s/%s' "$VOLUME_DIR" "$(target_folder volume)" "$NODE_ID"; }
+
+volume_mount_problem() {
+  if [ "${VOLUME_ID:-}" != "$(cfg '.volume.volumeId')" ]; then
+    printf '%s\n' volume-changed
+  elif [ -z "${VOLUME_DIR:-}" ]; then
+    printf '%s\n' "${VOLUME_PROBLEM:-unavailable}"
+  fi
+}
+
+ship_volume() {
+  _problem=$(volume_mount_problem)
+  if [ -n "$_problem" ]; then
+    fail_target volume "$_problem" ''
+    return 1
+  fi
+  _vdir=$(volume_dir)
+  _vsuffix=$(random_suffix) || {
+    fail_target volume local 'could not create a temporary name'
+    return 1
+  }
+  _vtmp="$_vdir/.$OBJECT.tmp.$_vsuffix"
+  set -- sh -ec '
+    mkdir -p "$1"
+    busybox dd if="$2" of="$3" bs=64K conv=fsync status=none
+    mv -fT "$3" "$4"
+    sync -f "$1"
+  ' sh "$_vdir" "$SNAPSHOT" "$_vtmp" "$_vdir/$OBJECT"
+  if [ "$OP_DEADLINE" -gt 0 ]; then
+    _vleft=$((OP_DEADLINE - $(date +%s)))
+    if [ "$_vleft" -le 0 ]; then
+      fail_target volume timeout ''
+      return 1
+    fi
+    timeout -k "$KILL_GRACE_SECS" "$_vleft" "$@" > "$WORK/volume.out" 2>&1
+  else
+    "$@" > "$WORK/volume.out" 2>&1
+  fi
+  _vrc=$?
+  [ "$_vrc" -eq 0 ] && return 0
+  timeout -k "$KILL_GRACE_SECS" "$CLEANUP_SECS" rm -f "$_vtmp" >/dev/null 2>&1 || :
+  if [ "$_vrc" -eq 124 ] || [ "$_vrc" -eq 137 ] || [ "$_vrc" -eq 143 ]; then
+    fail_target volume timeout ''
+  else
+    fail_target volume upload "$(reason_file "$WORK/volume.out")"
+  fi
+  return 1
+}
+
+# Reports read errors even after copying part of the file.
+read_scb() {
+  LC_ALL=C timeout -k "$KILL_GRACE_SECS" "$SCB_READ_SECS" busybox dd \
+    if="$1" bs=64K iflag=count_bytes count=$((MAX_SCB_BYTES + 1)) status=none
+}
+
 stage_backup() {
   SNAPSHOT="$WORK/channel.backup.$$"
   rm -f "$SNAPSHOT"
-  head -c $((MAX_SCB_BYTES + 1)) "$BACKUP" > "$SNAPSHOT" || {
+  read_scb "$BACKUP" > "$SNAPSHOT" || {
     rm -f "$SNAPSHOT"
     return 1
   }
@@ -635,7 +706,11 @@ do_backup() {
   if [ "$(cfg '.email.enabled // false')" = true ] && has_creds email; then
     _email_on=1
   fi
-  if [ ! -s "$REMOTES" ] && [ "$_email_on" -eq 0 ]; then
+  _volume_on=0
+  if [ "$(cfg '.volume.enabled // false')" = true ] && has_creds volume; then
+    _volume_on=1
+  fi
+  if [ ! -s "$REMOTES" ] && [ "$_email_on" -eq 0 ] && [ "$_volume_on" -eq 0 ]; then
     unlock
     [ "$_announce" = force ] && log "no backup target is enabled"
     return 4
@@ -671,6 +746,9 @@ do_backup() {
     fi
     ship_target "$_remote" || _all_ok=0
   done < "$REMOTES"
+  if [ "$_volume_on" -eq 1 ]; then
+    ship_volume || _all_ok=0
+  fi
   if [ "$_email_on" -eq 1 ]; then
     if [ "$_announce" = force ] || ! email_delivered; then
       if [ "$OP_DEADLINE" -gt 0 ] && [ "$(date +%s)" -ge "$OP_DEADLINE" ]; then
@@ -696,6 +774,47 @@ do_backup() {
   fi
   log "channel backup failing — $(jq -r '"\(.target): \(.code) \(.detail)"' "$FAILURES" 2>/dev/null | tr '\n' ';')"
   return 1
+}
+
+stage_retrieved() {
+  _size=$(wc -c < "$2.tmp") || return 1
+  if [ "$_size" -eq 0 ] || [ "$_size" -gt "$MAX_SCB_BYTES" ]; then
+    log "[$1] the copy there is empty or oversized; skipped"
+    rm -f "$2.tmp"
+  else
+    mv -fT "$2.tmp" "$2" || return 1
+    log "[$1] channel.backup retrieved"
+    _retrieved="$_retrieved $1"
+  fi
+}
+
+# Only ENOENT from opening the source means no copy exists.
+pull_volume() {
+  _problem=$(volume_mount_problem)
+  _detail=''
+  if [ -z "$_problem" ]; then
+    _src="$(volume_dir)/$OBJECT"
+    read_scb "$_src" 2> "$WORK/volume.out" > "$1.tmp"
+    case "$?" in
+      0)
+        stage_retrieved volume "$1"
+        return $?
+        ;;
+      124 | 137 | 143) _problem=timeout ;;
+      *)
+        if grep -Fxq -- "dd: can't open '$_src': No such file or directory" "$WORK/volume.out"; then
+          log '[volume] holds no channel.backup'
+          rm -f "$1.tmp"
+          return $?
+        fi
+        _problem=check
+        _detail=$(reason_file "$WORK/volume.out")
+        ;;
+    esac
+  fi
+  rm -f "$1.tmp" || return 1
+  _incomplete=1
+  fail_target volume "$_problem" "$_detail"
 }
 
 # Every target with credentials, enabled or not: a restore reads them all.
@@ -731,23 +850,16 @@ do_pull() {
   }
   _retrieved=''
   _incomplete=0
-  for _provider in gdrive dropbox nextcloud sftp; do
+  for _provider in $RCLONE_TARGETS; do
     has_creds "$_provider" || continue
-    _provider_path=$(cfg ".$_provider.path // empty")
-    [ -n "$_provider_path" ] || _provider_path=lnd-channel-backups
-    target "$_provider:$_provider_path"
+    target "$_provider:$(target_folder "$_provider")"
     _dest="$RESTORE_DIR/$_provider"
-    rm -f "$_dest.tmp"
     # shellcheck disable=SC2086
     if rc --config "$RCONF" copyto "$REMOTE_NAME:$REMOTE_PATH/$OBJECT" "$_dest.tmp" $RCLONE_FLAGS $REMOTE_EXTRA --log-level NOTICE > "$WORK/remote.out" 2>&1; then
-      _size=$(wc -c < "$_dest.tmp" 2>/dev/null) || _size=0
-      if [ "$_size" -gt 0 ] && [ "$_size" -le "$MAX_SCB_BYTES" ] && mv -f "$_dest.tmp" "$_dest"; then
-        log "[$_provider] channel.backup retrieved"
-        _retrieved="$_retrieved $_provider"
-      else
-        rm -f "$_dest.tmp"
-        log "[$_provider] the copy there is empty or oversized; skipped"
-      fi
+      stage_retrieved "$_provider" "$_dest" || {
+        unlock
+        return 1
+      }
     else
       _rc=$?
       rm -f "$_dest.tmp"
@@ -764,6 +876,12 @@ do_pull() {
       fi
     fi
   done
+  if has_creds volume; then
+    pull_volume "$RESTORE_DIR/volume" || {
+      unlock
+      return 1
+    }
+  fi
   _unreachable=$(jq -sc . "$FAILURES" 2>/dev/null) || {
     unlock
     return 1

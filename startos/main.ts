@@ -1,4 +1,4 @@
-import { FileHelper, utils, z } from '@start9labs/start-sdk'
+import { FileHelper, T, utils, z } from '@start9labs/start-sdk'
 import { manifest as bitcoinManifest } from 'bitcoin-core-startos/startos/manifest'
 import {
   rpcCookieName,
@@ -44,7 +44,10 @@ import {
   backupFailureShape,
   channelBackupStateJson,
 } from './fileModels/channel-backup-state.json'
-import { channelBackupJson } from './fileModels/channel-backup.json'
+import {
+  ChannelBackupJson,
+  channelBackupJson,
+} from './fileModels/channel-backup.json'
 import {
   backupAgentScript,
   bitcoindMnt,
@@ -59,6 +62,7 @@ import {
   remoteRestoreDir,
   exportCredentials,
   mainMounts,
+  mountVolumeTarget,
   neutrinoBundle,
   selfGrpcHost,
   selfRestUrl,
@@ -104,7 +108,9 @@ function graphSyncMessage(info: GetInfo, pendingSince: number | null) {
 
 // What `backup-agent.sh --pull` prints.
 const pullSummary = z.object({
-  retrieved: z.array(z.enum(['gdrive', 'dropbox', 'nextcloud', 'sftp'])),
+  retrieved: z.array(
+    z.enum(['gdrive', 'dropbox', 'nextcloud', 'sftp', 'volume']),
+  ),
   unreachable: z.array(backupFailureShape),
 })
 
@@ -642,7 +648,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
     return error
   }
 
-  const lndChain = () => {
+  const lndChain = (volume: {
+    target: ChannelBackupJson['volume']
+    grants: T.GrantedSharedVolume[]
+  }) => {
     const vpnStartedAt = Date.now()
     let lastLndState: string | null = null
     // A timeout means LND accepted the connection, so its last answer still stands.
@@ -1219,15 +1228,29 @@ export const main = sdk.setupMain(async ({ effects }) => {
                     )
                   }
 
-                  // A target that cannot be reached is waited for: its copy may
-                  // be the only one holding a channel opened since the StartOS
-                  // backup. Clearing the target's credentials ends the wait.
+                  // Retry unreachable targets until they answer or are forgotten.
                   const offered = new Set<string>()
                   while (true) {
-                    const pull = await run(
-                      ['sh', backupAgentScript, '--pull'],
-                      600_000,
+                    const configVersion = channelBackupChanged.version
+                    const pull = await sdk.SubContainer.withTemp(
+                      effects,
+                      { imageId: 'lnd' },
+                      mainMounts,
+                      'channel-backup-pull',
+                      async (sub) =>
+                        sub.exec(['sh', backupAgentScript, '--pull'], {
+                          timeout: 600_000,
+                          abort,
+                          env: await mountVolumeTarget(
+                            effects,
+                            sub,
+                            (await channelBackupJson.read().once())?.volume,
+                            await sdk.getSharedVolumes(effects).once(),
+                            true,
+                          ),
+                        }),
                     )
+                    abort.throwIfAborted()
                     if (pull.exitCode !== 0 && pull.exitCode !== 6) {
                       throw new Error(
                         `could not retrieve the channel backups: ${tail(pull.stderr)}`,
@@ -1237,10 +1260,18 @@ export const main = sdk.setupMain(async ({ effects }) => {
                       JSON.parse(String(pull.stdout).trim()),
                     )
                     for (const provider of summary.retrieved) {
-                      if (offered.has(provider)) continue
-                      await offer(`${remoteRestoreDir}/${provider}`, provider)
-                      offered.add(provider)
+                      const path = `${remoteRestoreDir}/${provider}`
+                      const digest = await run(['sha256sum', path], 30_000)
+                      if (digest.exitCode !== 0)
+                        throw new Error(
+                          `could not hash the channel backup from ${provider}: ${tail(digest.stderr)}`,
+                        )
+                      const hash = String(digest.stdout).split(' ', 1)[0]
+                      if (offered.has(hash)) continue
+                      await offer(path, provider)
+                      offered.add(hash)
                     }
+                    if (channelBackupChanged.version !== configVersion) continue
                     if (pull.exitCode === 0) break
                     await notice(
                       `${warning} ${i18n(
@@ -1429,7 +1460,18 @@ export const main = sdk.setupMain(async ({ effects }) => {
           mounts,
           'channel-backup-sub',
         ),
-        exec: { command: ['sh', backupAgentScript] },
+        exec: {
+          fn: async (sub) => ({
+            command: ['sh', backupAgentScript],
+            env: await mountVolumeTarget(
+              effects,
+              sub,
+              volume.target,
+              volume.grants,
+            ),
+          }),
+        },
+        uses: volume,
         ready: {
           display: null,
           fn: async () => ({ result: 'success', message: null }),
@@ -1464,6 +1506,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                 cfg?.nextcloud,
                 cfg?.sftp,
                 cfg?.email,
+                cfg?.volume,
               ].some((t) => t?.enabled)
             ) {
               return {
@@ -1489,6 +1532,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                 cfg?.dropbox,
                 cfg?.nextcloud,
                 cfg?.sftp,
+                cfg?.volume,
               ].some((t) => t?.enabled)
               return {
                 result: 'success',
@@ -1529,6 +1573,15 @@ export const main = sdk.setupMain(async ({ effects }) => {
     // or the on-disk state that selected it is gone.
     if (importPending) return importChain(importPending.source)
     if (await needsSqliteMigration()) return conversionChain()
-    return lndChain()
+    const target = await channelBackupJson
+      .read((c) => c.volume)
+      .const(dynEffects)
+    return lndChain({
+      target,
+      grants:
+        target?.enabled && target.volumeId
+          ? await sdk.getSharedVolumes(dynEffects).const()
+          : [],
+    })
   })
 })

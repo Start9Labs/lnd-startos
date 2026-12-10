@@ -12,6 +12,7 @@ import { i18n } from './i18n'
 import { gRPCPort, restPort } from './interfaces'
 import { sdk } from './sdk'
 import type { BackupFailure } from './fileModels/channel-backup-state.json'
+import type { ChannelBackupJson } from './fileModels/channel-backup.json'
 
 export const lndDataDir = '/root/.lnd'
 export const bitcoindMnt = '/mnt/bitcoin'
@@ -203,6 +204,57 @@ export const undialableScbPeer =
 export const backupAgentScript = '/usr/local/bin/backup-agent.sh'
 export const backupFolderDefault = 'lnd-channel-backups'
 
+// On the subcontainer's own filesystem, never inside a package volume.
+const volumeMountpoint = '/mnt/channel-backup-volume'
+
+// The target must survive failure of the server's data drive.
+function volumeGrantProblem(grant?: T.GrantedSharedVolume) {
+  if (!grant) return 'ungranted'
+  if (grant.readonly) return 'readonly'
+  if (grant.kind === 'local') return 'datadrive'
+  return null
+}
+
+export const volumeCapable = (volume: T.GrantedSharedVolume) =>
+  volumeGrantProblem(volume) === null
+
+/** Returns the agent's mount outcome for the specific saved volume ID. */
+export async function mountVolumeTarget(
+  effects: T.Effects,
+  sub: {
+    tryMountSharedVolume(options: {
+      id: string
+      mountpoint: string
+      readonly: boolean
+    }): Promise<T.SharedVolumeMountResult>
+  },
+  target: ChannelBackupJson['volume'] | undefined,
+  grants: T.GrantedSharedVolume[],
+  all = false,
+): Promise<Record<string, string>> {
+  if (!target?.volumeId || !(target.enabled || all)) return {}
+  const { volumeId } = target
+  const env = { VOLUME_ID: volumeId }
+  const grantProblem = (catalog: T.GrantedSharedVolume[]) =>
+    volumeGrantProblem(catalog.find((g) => g.id === volumeId))
+  const problem = grantProblem(grants)
+  if (problem) return { ...env, VOLUME_PROBLEM: problem }
+  try {
+    const mounted = await sub.tryMountSharedVolume({
+      id: volumeId,
+      mountpoint: volumeMountpoint,
+      readonly: false,
+    })
+    return mounted.kind === 'unavailable'
+      ? { ...env, VOLUME_PROBLEM: 'unavailable' }
+      : { ...env, VOLUME_DIR: volumeMountpoint }
+  } catch (error) {
+    const changed = grantProblem(await sdk.getSharedVolumes(effects).once())
+    if (!changed) throw error
+    return { ...env, VOLUME_PROBLEM: changed }
+  }
+}
+
 // rclone's nextcloud vendor refuses any address that does not end in
 // /remote.php/dav/files/USER — the form neither Nextcloud's UI nor StartOS's
 // Nextcloud interface shows.
@@ -248,6 +300,7 @@ export const channelBackupProviderName = (target: string) =>
     nextcloud: i18n('Nextcloud'),
     sftp: i18n('SFTP'),
     email: i18n('Email'),
+    volume: i18n('Shared Volume'),
     agent: i18n('Continuous Backup'),
   })[target] ?? target
 
@@ -300,6 +353,31 @@ function describeFailure(f: BackupFailure): string {
             '${target}: its saved settings are incomplete. Save it again in Configure Continuous Backups.',
             { target },
           )
+    case 'ungranted':
+      return i18n(
+        '${target}: LND no longer has the chosen shared volume. Grant it again, or choose another in Configure Continuous Backups.',
+        { target },
+      )
+    case 'readonly':
+      return i18n(
+        '${target}: LND has read-only access to the chosen shared volume. Grant it read and write access.',
+        { target },
+      )
+    case 'datadrive':
+      return i18n(
+        "${target}: the chosen shared volume is on the server's own data drive. Choose one on an attached drive or a network share.",
+        { target },
+      )
+    case 'unavailable':
+      return i18n(
+        '${target}: the drive or network share holding the chosen shared volume is not available. Reconnect it; the copy resumes on its own.',
+        { target },
+      )
+    case 'volume-changed':
+      return i18n(
+        '${target}: the volume selection changed during the backup operation. Try again.',
+        { target },
+      )
     default:
       return `${target}: ${f.code} ${f.detail}`.trim()
   }

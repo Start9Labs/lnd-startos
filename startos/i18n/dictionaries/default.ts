@@ -644,6 +644,22 @@ const dict = {
   'Beyond the supported calendar range': 672,
   'Payment pending': 673,
   'The payment of ${amount} sats to ${destination} has no confirmed final result and can still complete. Do not pay a replacement invoice. Run Pay Invoice again with the same invoice to see its final result.': 674,
+
+  // shared volume target
+  'Shared Volume': 675,
+  'Shared volume': 676,
+  "Grant LND read and write access to a shared volume on an attached drive or a network share, and it appears here. Volumes on the server's own data drive, including volumes restored from a backup, are not offered.": 677,
+  None: 678,
+  'Folder on the shared volume, relative to its top.': 679,
+  'Keep the copy on a StartOS shared volume: a drive attached to this server, or a network share. A drive that stays attached is lost with the server, so a network share on another machine is the stronger choice.': 680,
+  "${label}: choose a shared volume LND can write to, on an attached drive or a network share rather than the server's own data drive.": 681,
+  '${label}: choose a shared volume.': 682,
+  '${target}: LND no longer has the chosen shared volume. Grant it again, or choose another in Configure Continuous Backups.': 683,
+  '${target}: LND has read-only access to the chosen shared volume. Grant it read and write access.': 684,
+  "${target}: the chosen shared volume is on the server's own data drive. Choose one on an attached drive or a network share.": 685,
+  '${target}: the drive or network share holding the chosen shared volume is not available. Reconnect it; the copy resumes on its own.': 686,
+  '${volume} (LND cannot write to it)': 687,
+  '${target}: the volume selection changed during the backup operation. Try again.': 688,
 } as const
 
 /**

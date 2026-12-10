@@ -153,12 +153,19 @@ const emailTarget = z.looseObject({
   body: mailBody,
 })
 
+const volumeTarget = z.looseObject({
+  enabled: z.boolean().catch(false),
+  volumeId: line(),
+  path: relativePath,
+})
+
 export const channelBackupShape = z.looseObject({
   gdrive: oauthTarget.nullable().catch(null),
   dropbox: oauthTarget.nullable().catch(null),
   nextcloud: nextcloudTarget.nullable().catch(null),
   sftp: sftpTarget.nullable().catch(null),
   email: emailTarget.nullable().catch(null),
+  volume: volumeTarget.nullable().catch(null),
 })
 
 export type ChannelBackupJson = z.infer<typeof channelBackupShape>
