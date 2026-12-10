@@ -1,4 +1,5 @@
 import { channelBackupStateJson } from '../fileModels/channel-backup-state.json'
+import { channelBackupJson } from '../fileModels/channel-backup.json'
 import { startupFlagsJson } from '../fileModels/startupFlags.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
@@ -8,6 +9,7 @@ import {
   describeFailures,
   literal,
   mainMounts,
+  mountVolumeTarget,
 } from '../utils'
 
 export const backupChannelsNow = sdk.Action.withoutInput(
@@ -48,7 +50,15 @@ export const backupChannelsNow = sdk.Action.withoutInput(
       mainMounts,
       'backup-channels-now',
       async (sub) =>
-        sub.exec(['sh', backupAgentScript, '--once'], { timeout: 110_000 }),
+        sub.exec(['sh', backupAgentScript, '--once'], {
+          timeout: 110_000,
+          env: await mountVolumeTarget(
+            effects,
+            sub,
+            (await channelBackupJson.read().once())?.volume,
+            await sdk.getSharedVolumes(effects).once(),
+          ),
+        }),
     )
     const done = (message: string) => ({
       version: '1' as const,

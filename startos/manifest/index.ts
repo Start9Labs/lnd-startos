@@ -11,6 +11,7 @@ export const manifest = setupManifest({
   donationUrl: null,
   description: { short, long },
   volumes: ['main', 'public'],
+  sharedVolumes: true,
   virtualNetworking: true,
   images: {
     lnd: {

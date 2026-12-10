@@ -13,6 +13,7 @@ import {
   mainMounts,
   nextcloudDavUrl,
   scanHostKeys,
+  volumeCapable,
 } from '../utils'
 
 const VALID_PROVIDERS = [
@@ -21,6 +22,7 @@ const VALID_PROVIDERS = [
   'nextcloud',
   'sftp',
   'email',
+  'volume',
 ] as const
 const MAX_FIELD_LENGTH = 2_048
 const MAX_SECRET_LENGTH = 16_384
@@ -713,6 +715,41 @@ const emailFields = {
   }),
 }
 
+const noVolume = 'none'
+
+const volumeFields = {
+  'volume-id': sdk.Value.dynamicSelect(async ({ effects }) => {
+    const grants = await sdk.getSharedVolumes(effects).once()
+    const saved = (await channelBackupJson.read((c) => c.volume).once())
+      ?.volumeId
+    const selected = saved || noVolume
+    const options = grants.filter(volumeCapable).map((v) => [v.id, v.name])
+    if (!options.some(([id]) => id === selected)) {
+      let label = saved
+        ? i18n('${volume} (LND cannot write to it)', {
+            volume: grants.find((g) => g.id === saved)?.name ?? saved,
+          })
+        : i18n('None')
+      while (options.some(([, name]) => name === label)) label += ' —'
+      options.unshift([selected, label])
+    }
+    return {
+      name: i18n('Shared volume'),
+      description: i18n(
+        "Grant LND read and write access to a shared volume on an attached drive or a network share, and it appears here. Volumes on the server's own data drive, including volumes restored from a backup, are not offered.",
+      ),
+      values: Object.fromEntries(options),
+      default: selected,
+    }
+  }),
+  'volume-path': sdk.Value.text({
+    name: i18n('Folder Path'),
+    description: i18n('Folder on the shared volume, relative to its top.'),
+    required: false,
+    default: backupFolderDefault,
+  }),
+}
+
 // A target is an object with its own enable toggle, so turning one off keeps
 // its saved credentials.
 function storageTarget(
@@ -774,17 +811,25 @@ export const configureChannelBackup = sdk.Action.withInput(
       ),
       emailFields,
     ),
+    volume: storageTarget(
+      i18n('Shared Volume'),
+      i18n(
+        'Keep the copy on a StartOS shared volume: a drive attached to this server, or a network share. A drive that stays attached is lost with the server, so a network share on another machine is the stronger choice.',
+      ),
+      volumeFields,
+    ),
   }),
 
   // Prefill from the saved config. Secrets come back blank and are kept when
   // left blank, so a round-trip never has to retype them.
-  async ({ effects }) => {
+  async () => {
     const cfg = await channelBackupJson.read().once()
     const g = cfg?.gdrive
     const d = cfg?.dropbox
     const n = cfg?.nextcloud
     const s = cfg?.sftp
     const e = cfg?.email
+    const v = cfg?.volume
     return {
       gdrive: {
         enabled: !!g?.enabled,
@@ -842,6 +887,12 @@ export const configureChannelBackup = sdk.Action.withInput(
         'email-to': e?.to || null,
         'email-subject': e?.subject || null,
         'email-body': e?.body || null,
+      },
+      volume: {
+        enabled: !!v?.enabled,
+        forget: false,
+        'volume-id': v?.volumeId || noVolume,
+        'volume-path': v?.path || backupFolderDefault,
       },
     } as any
   },
@@ -954,6 +1005,29 @@ export const configureChannelBackup = sdk.Action.withInput(
           pass,
           insecureTls: !!o['nextcloud-insecure-tls'],
           path,
+        }
+      } else if (provider === 'volume') {
+        const label = channelBackupProviderName('volume')
+        const chosen = o['volume-id'] === noVolume ? '' : o['volume-id'] || ''
+        const volumeId = chosen || prev.volumeId || ''
+        if (volumeId && (enabled || volumeId !== prev.volumeId)) {
+          const grant = (await sdk.getSharedVolumes(effects).once()).find(
+            (g) => g.id === volumeId,
+          )
+          if (!grant || !volumeCapable(grant))
+            throw new Error(
+              i18n(
+                "${label}: choose a shared volume LND can write to, on an attached drive or a network share rather than the server's own data drive.",
+                { label },
+              ),
+            )
+        }
+        if (enabled && !volumeId)
+          throw new Error(i18n('${label}: choose a shared volume.', { label }))
+        patch.volume = {
+          enabled,
+          volumeId,
+          path: folder(o['volume-path'], label, prev.path),
         }
       } else if (provider === 'email') {
         const emailLabel = channelBackupProviderName('email')
