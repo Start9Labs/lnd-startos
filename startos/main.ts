@@ -1514,7 +1514,20 @@ export const main = sdk.setupMain(async ({ effects }) => {
                 ),
               }
             }
+            const copying = {
+              result: 'loading' as const,
+              message: i18n('Copying channel.backup to ${targets}…', {
+                targets: enabled.map(channelBackupProviderName).join(', '),
+              }),
+            }
             if (state?.failures.length) {
+              // A failure under earlier settings says nothing about the saved ones.
+              if (
+                state.lastAttemptConfigSha256 &&
+                snapshot?.sha256 !== state.lastAttemptConfigSha256
+              ) {
+                return copying
+              }
               return {
                 result: 'failure',
                 message: describeFailures(state.failures),
@@ -1522,12 +1535,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             }
             if (state?.lastSuccess) {
               if (snapshot?.sha256 !== state.lastSuccessConfigSha256) {
-                return {
-                  result: 'loading',
-                  message: i18n('Copying channel.backup to ${targets}…', {
-                    targets: enabled.map(channelBackupProviderName).join(', '),
-                  }),
-                }
+                return copying
               }
               const agoText = ago(
                 Math.max(0, Math.floor(Date.now() / 1000) - state.lastSuccess),
