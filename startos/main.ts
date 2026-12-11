@@ -39,8 +39,7 @@ import {
   vpnIface,
   vpnUpScript,
 } from './vpn'
-import { createHash } from 'node:crypto'
-import { mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import {
   backupFailureShape,
   channelBackupStateJson,
@@ -48,6 +47,8 @@ import {
 import {
   ChannelBackupJson,
   channelBackupJson,
+  channelBackupProviders,
+  readChannelBackupSnapshot,
 } from './fileModels/channel-backup.json'
 import {
   backupAgentScript,
@@ -1499,18 +1500,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
                 yield
               }
             })(),
-          fn: async () => {
-            const cfg = await channelBackupJson.read().once()
-            const enabled = (
-              [
-                'gdrive',
-                'dropbox',
-                'nextcloud',
-                'sftp',
-                'email',
-                'volume',
-              ] as const
-            ).filter((t) => cfg?.[t]?.enabled)
+          fn: async (signal) => {
+            const state = await channelBackupStateJson.read().once()
+            const snapshot = await readChannelBackupSnapshot(signal)
+            const enabled = channelBackupProviders.filter(
+              (target) => snapshot?.config[target]?.enabled,
+            )
             if (!enabled.length) {
               return {
                 result: 'disabled',
@@ -1519,7 +1514,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
                 ),
               }
             }
-            const state = await channelBackupStateJson.read().once()
             if (state?.failures.length) {
               return {
                 result: 'failure',
@@ -1527,13 +1521,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               }
             }
             if (state?.lastSuccess) {
-              const copied = await readFile(channelBackupJson.path).then(
-                (raw) =>
-                  createHash('sha256').update(raw).digest('hex') ===
-                  state.lastSuccessConfigSha256,
-                () => false,
-              )
-              if (!copied) {
+              if (snapshot?.sha256 !== state.lastSuccessConfigSha256) {
                 return {
                   result: 'loading',
                   message: i18n('Copying channel.backup to ${targets}…', {

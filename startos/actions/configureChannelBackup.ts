@@ -2,7 +2,10 @@ import { T } from '@start9labs/start-sdk'
 import type { IncomingMessage } from 'http'
 import * as https from 'https'
 import { URLSearchParams } from 'url'
-import { channelBackupJson } from '../fileModels/channel-backup.json'
+import {
+  channelBackupJson,
+  channelBackupProviders,
+} from '../fileModels/channel-backup.json'
 import { channelBackupStateJson } from '../fileModels/channel-backup-state.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
@@ -16,14 +19,6 @@ import {
   volumeCapable,
 } from '../utils'
 
-const VALID_PROVIDERS = [
-  'gdrive',
-  'dropbox',
-  'nextcloud',
-  'sftp',
-  'email',
-  'volume',
-] as const
 const MAX_FIELD_LENGTH = 2_048
 const MAX_SECRET_LENGTH = 16_384
 const MAX_KEY_LENGTH = 32_768
@@ -916,7 +911,7 @@ export const configureChannelBackup = sdk.Action.withInput(
     )
     const renewed = new Set<string>()
 
-    for (const provider of VALID_PROVIDERS) {
+    for (const provider of channelBackupProviders) {
       const o = (input as any)[provider] || {}
       const enabled = !!o.enabled
       const prev = (cfg as any)?.[provider] || {}
@@ -1225,7 +1220,7 @@ export const configureChannelBackup = sdk.Action.withInput(
     const signedIn = (provider: 'gdrive' | 'dropbox') =>
       !!patch[provider].token &&
       (renewed.has(provider) || !refused.has(provider))
-    const operational = VALID_PROVIDERS.filter((provider) => {
+    const operational = channelBackupProviders.filter((provider) => {
       const target = patch[provider]
       if (!target?.enabled) return false
       if (provider === 'gdrive' || provider === 'dropbox')
@@ -1233,7 +1228,7 @@ export const configureChannelBackup = sdk.Action.withInput(
       if (provider === 'sftp') return !!target.hostKeyVerified
       return true
     })
-    const notReady = VALID_PROVIDERS.filter(
+    const notReady = channelBackupProviders.filter(
       (provider) => patch[provider]?.enabled && !operational.includes(provider),
     )
     const authorization = (['gdrive', 'dropbox'] as const)

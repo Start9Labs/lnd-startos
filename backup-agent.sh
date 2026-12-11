@@ -28,7 +28,6 @@ WORK=/tmp/lnd-channel-backup
 RCONF="$WORK/rclone.conf"
 KNOWN_HOSTS="$WORK/known_hosts"
 CONFIG_SNAP="$WORK/config.json"
-CONFIG_RAW="$WORK/config.raw"
 REMOTES="$WORK/remotes"
 FAILURES="$WORK/failures"
 OBJECT=channel.backup
@@ -122,32 +121,22 @@ record_preflight_failure() {
   record_outcome "$_attempt" "$_preflight" 0 0
 }
 
+# The caller holds the backup lock while using the snapshot.
 snapshot_config() {
-  mkdir -p "$WORK" || return 1
-  CONFIG_DIGEST=''
   if [ -e "$CONFIG" ]; then
-    # The channel-backup health check compares this digest with a hash of the current file.
-    head -c $((MAX_CONFIG_BYTES + 1)) "$CONFIG" > "$CONFIG_RAW" || return 1
-    _config_size=$(wc -c < "$CONFIG_RAW") || return 1
-    [ "$_config_size" -le "$MAX_CONFIG_BYTES" ] || return 1
-    CONFIG_DIGEST=$(sha256sum < "$CONFIG_RAW") || return 1
-    CONFIG_DIGEST=${CONFIG_DIGEST%% *}
-    jq -ce . "$CONFIG_RAW" > "$CONFIG_SNAP.tmp.$$" 2>/dev/null || {
-      rm -f "$CONFIG_SNAP.tmp.$$"
-      return 1
-    }
+    head -c $((MAX_CONFIG_BYTES + 1)) "$CONFIG" > "$CONFIG_SNAP" || return 1
   else
-    printf '{}\n' > "$CONFIG_SNAP.tmp.$$" || return 1
+    printf '{}\n' > "$CONFIG_SNAP" || return 1
   fi
-  publish_file "$CONFIG_SNAP.tmp.$$" "$CONFIG_SNAP" || {
-    rm -f "$CONFIG_SNAP.tmp.$$"
-    return 1
-  }
-  validate_config
+  _config_size=$(wc -c < "$CONFIG_SNAP") || return 1
+  [ "$_config_size" -le "$MAX_CONFIG_BYTES" ] || return 1
+  validate_config || return 1
+  CONFIG_DIGEST=$(sha256sum < "$CONFIG_SNAP") || return 1
+  CONFIG_DIGEST=${CONFIG_DIGEST%% *}
 }
 
 validate_config() {
-  jq -e '
+  jq -se '
     def line($n):
       type == "string" and length <= $n and
       (test("[\\x00-\\x1f\\x7f]") | not);
@@ -215,9 +204,12 @@ validate_config() {
         type == "object" and (.enabled | type == "boolean") and
         (.volumeId | line(2048)) and (.path | path)
       );
-    (.gdrive | oauth) and (.dropbox | oauth) and
-    (.nextcloud | nextcloud) and (.sftp | sftp) and (.email | email) and
-    (.volume | volume)
+    length == 1 and (.[0] |
+      type == "object" and
+      (.gdrive | oauth) and (.dropbox | oauth) and
+      (.nextcloud | nextcloud) and (.sftp | sftp) and (.email | email) and
+      (.volume | volume)
+    )
   ' "$CONFIG_SNAP" >/dev/null 2>&1
 }
 
