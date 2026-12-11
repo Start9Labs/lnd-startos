@@ -12,6 +12,8 @@ export type BackupFailure = z.infer<typeof backupFailureShape>
 const channelBackupStateShape = z.looseObject({
   attempt: z.number().int().nonnegative().catch(0),
   lastSuccess: z.number().nullable().catch(null),
+  // Hex SHA-256 of the config bytes used in the successful run.
+  lastSuccessConfigSha256: z.string().nullable().catch(null),
   failures: z.array(backupFailureShape).catch([]),
 })
 

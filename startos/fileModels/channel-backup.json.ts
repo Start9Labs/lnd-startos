@@ -1,4 +1,6 @@
 import { FileHelper, z } from '@start9labs/start-sdk'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { sdk } from '../sdk'
 import { backupFolderDefault } from '../utils'
 
@@ -169,8 +171,25 @@ export const channelBackupShape = z.looseObject({
 })
 
 export type ChannelBackupJson = z.infer<typeof channelBackupShape>
+export const channelBackupProviders = channelBackupShape.keyof().options
 
 export const channelBackupJson = FileHelper.json(
   { base: sdk.volumes.main, subpath: '/channel-backup.json' },
   channelBackupShape,
 )
+
+export async function readChannelBackupSnapshot(signal: AbortSignal) {
+  const bytes = await readFile(channelBackupJson.path, { signal }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    },
+  )
+  if (bytes === null) return null
+  const data = channelBackupJson.readData(bytes.toString('utf8'))
+  if (!data) return null
+  return {
+    config: channelBackupJson.validate(data),
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  }
+}

@@ -47,6 +47,7 @@ MANUAL=0
 DEADLINE=0
 OP_DEADLINE=0
 SNAPSHOT=''
+CONFIG_DIGEST=''
 NODE_ID=''
 REMOTE_TMP=''
 REMOTE_NAME=''
@@ -106,12 +107,12 @@ record_outcome() {
   if [ "$_outcome_success" = 1 ]; then
     _completed=$(date +%s) || return 1
     state_merge --argjson a "$_outcome_attempt" --argjson f "$_outcome_failures" --argjson t "$_completed" \
-      '{attempt: $a, failures: $f, lastSuccess: $t}'
+      --arg c "$CONFIG_DIGEST" '{attempt: $a, failures: $f, lastSuccess: $t, lastSuccessConfigSha256: $c}'
   elif [ "$_outcome_no_scb" = 1 ]; then
     state_merge --argjson a "$_outcome_attempt" '{attempt: $a, failures: [], lastSuccess: null}'
   else
     state_merge --argjson a "$_outcome_attempt" --argjson f "$_outcome_failures" \
-      '{attempt: $a, failures: $f, lastSuccess: (if (.lastSuccess | type) == "number" then .lastSuccess else null end)}'
+      '{attempt: $a, failures: $f, lastSuccess: (if (.lastSuccess | type) == "number" then .lastSuccess else null end), lastSuccessConfigSha256}'
   fi
 }
 
@@ -120,27 +121,22 @@ record_preflight_failure() {
   record_outcome "$_attempt" "$_preflight" 0 0
 }
 
+# The caller holds the backup lock while using the snapshot.
 snapshot_config() {
-  mkdir -p "$WORK" || return 1
   if [ -e "$CONFIG" ]; then
-    _config_size=$(wc -c < "$CONFIG") || return 1
-    [ "$_config_size" -le "$MAX_CONFIG_BYTES" ] || return 1
-    jq -ce . "$CONFIG" > "$CONFIG_SNAP.tmp.$$" 2>/dev/null || {
-      rm -f "$CONFIG_SNAP.tmp.$$"
-      return 1
-    }
+    head -c $((MAX_CONFIG_BYTES + 1)) "$CONFIG" > "$CONFIG_SNAP" || return 1
   else
-    printf '{}\n' > "$CONFIG_SNAP.tmp.$$" || return 1
+    printf '{}\n' > "$CONFIG_SNAP" || return 1
   fi
-  publish_file "$CONFIG_SNAP.tmp.$$" "$CONFIG_SNAP" || {
-    rm -f "$CONFIG_SNAP.tmp.$$"
-    return 1
-  }
-  validate_config
+  _config_size=$(wc -c < "$CONFIG_SNAP") || return 1
+  [ "$_config_size" -le "$MAX_CONFIG_BYTES" ] || return 1
+  validate_config || return 1
+  CONFIG_DIGEST=$(sha256sum < "$CONFIG_SNAP") || return 1
+  CONFIG_DIGEST=${CONFIG_DIGEST%% *}
 }
 
 validate_config() {
-  jq -e '
+  jq -se '
     def line($n):
       type == "string" and length <= $n and
       (test("[\\x00-\\x1f\\x7f]") | not);
@@ -208,9 +204,12 @@ validate_config() {
         type == "object" and (.enabled | type == "boolean") and
         (.volumeId | line(2048)) and (.path | path)
       );
-    (.gdrive | oauth) and (.dropbox | oauth) and
-    (.nextcloud | nextcloud) and (.sftp | sftp) and (.email | email) and
-    (.volume | volume)
+    length == 1 and (.[0] |
+      type == "object" and
+      (.gdrive | oauth) and (.dropbox | oauth) and
+      (.nextcloud | nextcloud) and (.sftp | sftp) and (.email | email) and
+      (.volume | volume)
+    )
   ' "$CONFIG_SNAP" >/dev/null 2>&1
 }
 
