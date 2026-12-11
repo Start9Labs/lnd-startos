@@ -582,6 +582,7 @@ export default {
     686: '${target}: la unidad o el recurso de red que contiene el volumen compartido elegido no está disponible. Vuelve a conectarlo; la copia se reanudará sola.',
     687: '${volume} (LND no puede escribir en él)',
     688: '${target}: la selección del volumen cambió durante la operación de copia. Inténtalo de nuevo.',
+    689: 'Copiando channel.backup a ${targets}…',
   },
   de_DE: {
     309: 'Kontinuierliche Backups',
@@ -1164,6 +1165,7 @@ export default {
     686: '${target}: Das Laufwerk oder die Netzwerkfreigabe mit dem gewählten freigegebenen Volume ist nicht verfügbar. Verbinde es wieder; die Kopie wird von selbst fortgesetzt.',
     687: '${volume} (LND kann nicht darauf schreiben)',
     688: '${target}: Die Volume-Auswahl hat sich während des Sicherungsvorgangs geändert. Versuche es erneut.',
+    689: 'channel.backup wird nach ${targets} kopiert…',
   },
   pl_PL: {
     309: 'Kopie ciągłe',
@@ -1746,6 +1748,7 @@ export default {
     686: '${target}: dysk lub udział sieciowy z wybranym woluminem współdzielonym jest niedostępny. Podłącz go ponownie; kopiowanie wznowi się samo.',
     687: '${volume} (LND nie może na nim zapisywać)',
     688: '${target}: wybór woluminu zmienił się w trakcie operacji kopii zapasowej. Spróbuj ponownie.',
+    689: 'Kopiowanie channel.backup do ${targets}…',
   },
   fr_FR: {
     309: 'Sauvegardes continues',
@@ -2328,5 +2331,6 @@ export default {
     686: '${target} : le disque ou le partage réseau contenant le volume partagé choisi n’est pas disponible. Reconnectez-le ; la copie reprendra d’elle-même.',
     687: '${volume} (LND ne peut pas y écrire)',
     688: '${target} : la sélection du volume a changé pendant l’opération de sauvegarde. Réessayez.',
+    689: 'Copie de channel.backup vers ${targets}…',
   },
 } satisfies Record<string, LangDict>

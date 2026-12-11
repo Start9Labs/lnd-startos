@@ -28,6 +28,7 @@ WORK=/tmp/lnd-channel-backup
 RCONF="$WORK/rclone.conf"
 KNOWN_HOSTS="$WORK/known_hosts"
 CONFIG_SNAP="$WORK/config.json"
+CONFIG_RAW="$WORK/config.raw"
 REMOTES="$WORK/remotes"
 FAILURES="$WORK/failures"
 OBJECT=channel.backup
@@ -47,6 +48,7 @@ MANUAL=0
 DEADLINE=0
 OP_DEADLINE=0
 SNAPSHOT=''
+CONFIG_DIGEST=''
 NODE_ID=''
 REMOTE_TMP=''
 REMOTE_NAME=''
@@ -106,12 +108,12 @@ record_outcome() {
   if [ "$_outcome_success" = 1 ]; then
     _completed=$(date +%s) || return 1
     state_merge --argjson a "$_outcome_attempt" --argjson f "$_outcome_failures" --argjson t "$_completed" \
-      '{attempt: $a, failures: $f, lastSuccess: $t}'
+      --arg c "$CONFIG_DIGEST" '{attempt: $a, failures: $f, lastSuccess: $t, lastSuccessConfigSha256: $c}'
   elif [ "$_outcome_no_scb" = 1 ]; then
     state_merge --argjson a "$_outcome_attempt" '{attempt: $a, failures: [], lastSuccess: null}'
   else
     state_merge --argjson a "$_outcome_attempt" --argjson f "$_outcome_failures" \
-      '{attempt: $a, failures: $f, lastSuccess: (if (.lastSuccess | type) == "number" then .lastSuccess else null end)}'
+      '{attempt: $a, failures: $f, lastSuccess: (if (.lastSuccess | type) == "number" then .lastSuccess else null end), lastSuccessConfigSha256}'
   fi
 }
 
@@ -122,10 +124,15 @@ record_preflight_failure() {
 
 snapshot_config() {
   mkdir -p "$WORK" || return 1
+  CONFIG_DIGEST=''
   if [ -e "$CONFIG" ]; then
-    _config_size=$(wc -c < "$CONFIG") || return 1
+    # The channel-backup health check compares this digest with a hash of the current file.
+    head -c $((MAX_CONFIG_BYTES + 1)) "$CONFIG" > "$CONFIG_RAW" || return 1
+    _config_size=$(wc -c < "$CONFIG_RAW") || return 1
     [ "$_config_size" -le "$MAX_CONFIG_BYTES" ] || return 1
-    jq -ce . "$CONFIG" > "$CONFIG_SNAP.tmp.$$" 2>/dev/null || {
+    CONFIG_DIGEST=$(sha256sum < "$CONFIG_RAW") || return 1
+    CONFIG_DIGEST=${CONFIG_DIGEST%% *}
+    jq -ce . "$CONFIG_RAW" > "$CONFIG_SNAP.tmp.$$" 2>/dev/null || {
       rm -f "$CONFIG_SNAP.tmp.$$"
       return 1
     }

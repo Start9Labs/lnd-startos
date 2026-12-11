@@ -39,7 +39,8 @@ import {
   vpnIface,
   vpnUpScript,
 } from './vpn'
-import { mkdir, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import {
   backupFailureShape,
   channelBackupStateJson,
@@ -53,6 +54,7 @@ import {
   bitcoindMnt,
   describeFailures,
   channelBackupPath,
+  channelBackupProviderName,
   getBitcoindBundle,
   GetInfo,
   literal,
@@ -1499,16 +1501,17 @@ export const main = sdk.setupMain(async ({ effects }) => {
             })(),
           fn: async () => {
             const cfg = await channelBackupJson.read().once()
-            if (
-              ![
-                cfg?.gdrive,
-                cfg?.dropbox,
-                cfg?.nextcloud,
-                cfg?.sftp,
-                cfg?.email,
-                cfg?.volume,
-              ].some((t) => t?.enabled)
-            ) {
+            const enabled = (
+              [
+                'gdrive',
+                'dropbox',
+                'nextcloud',
+                'sftp',
+                'email',
+                'volume',
+              ] as const
+            ).filter((t) => cfg?.[t]?.enabled)
+            if (!enabled.length) {
               return {
                 result: 'disabled',
                 message: i18n(
@@ -1524,19 +1527,26 @@ export const main = sdk.setupMain(async ({ effects }) => {
               }
             }
             if (state?.lastSuccess) {
+              const copied = await readFile(channelBackupJson.path).then(
+                (raw) =>
+                  createHash('sha256').update(raw).digest('hex') ===
+                  state.lastSuccessConfigSha256,
+                () => false,
+              )
+              if (!copied) {
+                return {
+                  result: 'loading',
+                  message: i18n('Copying channel.backup to ${targets}…', {
+                    targets: enabled.map(channelBackupProviderName).join(', '),
+                  }),
+                }
+              }
               const agoText = ago(
                 Math.max(0, Math.floor(Date.now() / 1000) - state.lastSuccess),
               )
-              const restoreTargets = [
-                cfg?.gdrive,
-                cfg?.dropbox,
-                cfg?.nextcloud,
-                cfg?.sftp,
-                cfg?.volume,
-              ].some((t) => t?.enabled)
               return {
                 result: 'success',
-                message: restoreTargets
+                message: enabled.some((t) => t !== 'email')
                   ? i18n('Copied to every enabled target ${ago} ago', {
                       ago: agoText,
                     })

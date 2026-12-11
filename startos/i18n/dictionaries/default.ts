@@ -435,6 +435,7 @@ const dict = {
   'Continuous Backup': 380,
   'No continuous backup target. channel.backup travels only inside the StartOS backups you take yourself, so channels opened since your last one are not covered.': 381,
   'Copied to every enabled target ${ago} ago': 382,
+  'Copying channel.backup to ${targets}…': 689,
   'No channel.backup yet: LND writes it once it has caught up with the chain.': 383,
   'The target gave no reason': 384,
   'There is no channel.backup to copy yet. LND writes it once it has caught up with the chain.': 429,
