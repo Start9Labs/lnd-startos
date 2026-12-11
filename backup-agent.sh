@@ -107,12 +107,13 @@ record_outcome() {
   if [ "$_outcome_success" = 1 ]; then
     _completed=$(date +%s) || return 1
     state_merge --argjson a "$_outcome_attempt" --argjson f "$_outcome_failures" --argjson t "$_completed" \
-      --arg c "$CONFIG_DIGEST" '{attempt: $a, failures: $f, lastSuccess: $t, lastSuccessConfigSha256: $c}'
+      --arg c "$CONFIG_DIGEST" '{attempt: $a, failures: $f, lastSuccess: $t, lastSuccessConfigSha256: $c, lastAttemptConfigSha256: $c}'
   elif [ "$_outcome_no_scb" = 1 ]; then
     state_merge --argjson a "$_outcome_attempt" '{attempt: $a, failures: [], lastSuccess: null}'
   else
-    state_merge --argjson a "$_outcome_attempt" --argjson f "$_outcome_failures" \
-      '{attempt: $a, failures: $f, lastSuccess: (if (.lastSuccess | type) == "number" then .lastSuccess else null end), lastSuccessConfigSha256}'
+    # No digest when the run failed before reading the settings.
+    state_merge --argjson a "$_outcome_attempt" --argjson f "$_outcome_failures" --arg c "$CONFIG_DIGEST" \
+      '{attempt: $a, failures: $f, lastSuccess: (if (.lastSuccess | type) == "number" then .lastSuccess else null end), lastSuccessConfigSha256, lastAttemptConfigSha256: (if $c == "" then null else $c end)}'
   fi
 }
 
@@ -674,6 +675,8 @@ do_backup() {
   lock
   _lock_result=$?
   [ "$_lock_result" -eq 0 ] || return "$_lock_result"
+  # The watcher is long-lived: a digest left from its previous run must not label this one.
+  CONFIG_DIGEST=''
   _attempt=$(($(state_number '.attempt') + 1))
   [ "$MANUAL" = 1 ] && printf '%s\n' "$_attempt"
   : > "$RCONF" || {

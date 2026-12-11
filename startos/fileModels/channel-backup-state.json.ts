@@ -14,6 +14,8 @@ const channelBackupStateShape = z.looseObject({
   lastSuccess: z.number().nullable().catch(null),
   // Hex SHA-256 of the config bytes used in the successful run.
   lastSuccessConfigSha256: z.string().nullable().catch(null),
+  // The same for the latest recorded run; null when it failed before reading them.
+  lastAttemptConfigSha256: z.string().nullable().catch(null),
   failures: z.array(backupFailureShape).catch([]),
 })
 

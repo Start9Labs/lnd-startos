@@ -80,7 +80,7 @@ For Email, enter your provider's SMTP server and port — 587 for a server that 
 
 For a Shared Volume, first add the drive or network share as a shared volume in StartOS and grant LND read and write access to it; it then appears in the form. Choose a folder on the volume, not a symbolic link that could point to a different drive. Volumes on the server's own data drive are not offered, since they would be lost with the server. A drive left attached to this server is lost with it too, so a network share on another machine is the better choice. If the drive is unplugged or the share goes offline, LND keeps running and the **Continuous Backup** health check says so; the copy resumes once it is back.
 
-Once LND has caught up with the chain and written its Static Channel Backup, run **Back Up Channels Now**. It reports what each target said, so you find a typo immediately rather than at restore time. The **Continuous Backup** health check shows how long ago every enabled target last succeeded with the saved settings, and names any target that starts failing.
+Once LND has caught up with the chain and written its Static Channel Backup, run **Back Up Channels Now**. It reports what each target said, so you find a typo immediately rather than at restore time. The **Continuous Backup** health check shows how long ago every enabled target last succeeded with the saved settings, and names any target that fails with them. Right after you change the settings, it shows the copy in progress until it has been tried.
 
 ### Restoring from backup
 
