@@ -41,6 +41,7 @@ export async function writeCerts(effects: T.Effects): Promise<void> {
     .const()
 
   const hostnames = [
+    'startos.internal',
     await sdk.getContainerIp(effects).const(),
     '127.0.0.1',
     await sdk.getOsIp(effects),
