@@ -1,18 +1,48 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '0.21.8-beta:10',
+  version: '0.22.0-beta:0',
   releaseNotes: {
-    en_US:
-      'Pay Invoice asks you to tick that you decoded the invoice and confirmed its amount and destination before it sends. Stopping LND no longer waits on a health check that is still running, and its gRPC, peer and Watchtower ports are forwarded over TCP only. Continuous Backups can keep channel.backup on a StartOS shared volume, on an attached drive or a network share. The Continuous Backup health check reports success and failures only for the saved target settings, and shows the copy in progress right after you change them.',
-    es_ES:
-      'Pagar factura te pide marcar que has decodificado la factura y confirmado su importe y destino antes de enviar. Detener LND ya no espera a una comprobación de estado en curso, y sus puertos gRPC, de pares y Watchtower se reenvían solo por TCP. Las copias continuas pueden guardar channel.backup en un volumen compartido de StartOS, en una unidad conectada o un recurso de red. La comprobación de estado Copia continua solo indica éxitos y fallos con la configuración guardada de los destinos, y muestra la copia en curso justo después de cambiarla.',
-    de_DE:
-      'Rechnung bezahlen verlangt vor dem Senden die Bestätigung, dass du die Rechnung dekodiert und Betrag und Ziel geprüft hast. Das Stoppen von LND wartet nicht mehr auf eine laufende Zustandsprüfung, und seine gRPC-, Peer- und Watchtower-Ports werden nur noch über TCP weitergeleitet. Kontinuierliche Backups können channel.backup auf einem freigegebenen StartOS-Volume ablegen, auf einem angeschlossenen Laufwerk oder einer Netzwerkfreigabe. Die Zustandsprüfung Kontinuierliches Backup meldet Erfolg und Fehler nur für die gespeicherten Zieleinstellungen und zeigt die Kopie direkt nach einer Änderung als laufend an.',
-    pl_PL:
-      'Zapłać fakturę przed wysłaniem prosi o zaznaczenie, że faktura została zdekodowana, a jej kwota i miejsce docelowe potwierdzone. Zatrzymanie LND nie czeka już na trwającą kontrolę stanu, a jego porty gRPC, peer i Watchtower są przekierowywane wyłącznie przez TCP. Kopie ciągłe mogą przechowywać channel.backup na woluminie współdzielonym StartOS, na podłączonym dysku lub w udziale sieciowym. Kontrola stanu Kopia ciągła zgłasza powodzenie i błędy tylko dla zapisanych ustawień celów, a zaraz po ich zmianie pokazuje kopiowanie w toku.',
-    fr_FR:
-      'Payer une facture vous demande de cocher que vous avez décodé la facture et confirmé son montant et sa destination avant l’envoi. L’arrêt de LND n’attend plus une vérification d’état en cours, et ses ports gRPC, pair et Watchtower sont transférés uniquement en TCP. Les sauvegardes continues peuvent conserver channel.backup sur un volume partagé StartOS, sur un disque connecté ou un partage réseau. La vérification d’état Sauvegarde continue ne signale réussites et échecs que pour les réglages enregistrés des cibles, et indique la copie en cours juste après leur modification.',
+    en_US: `Updated LND to 0.22.0-beta.
+
+- Faster on-chain wallet catch-up and lower memory use
+- New channels always use anchor channels: peers without anchor support can no longer open channels with your node, and you can no longer open channels with them. Existing channels are unaffected
+- Connected wallets and apps that still set fees in sat/byte get an error when opening or closing channels or sending on-chain; update them to a version that uses sat/vbyte
+- Characters LND no longer accepts in a node alias, such as the zero-width joiners inside some emoji, are removed, and an alias longer than 32 bytes is shortened
+
+[Full release notes](https://github.com/lightningnetwork/lnd/blob/v0.22.0-beta/docs/release-notes/release-notes-0.22.0.md)`,
+    es_ES: `LND actualizado a 0.22.0-beta.
+
+- Puesta al día de la billetera on-chain más rápida y con menos memoria
+- Los canales nuevos siempre son canales anchor: los pares sin soporte anchor ya no pueden abrir canales con tu nodo, ni tú con ellos. Los canales existentes no se ven afectados
+- Las billeteras y aplicaciones conectadas que aún fijan comisiones en sat/byte reciben un error al abrir o cerrar canales o al enviar on-chain; actualízalas a una versión que use sat/vbyte
+- Los caracteres que LND ya no acepta en el alias del nodo, como los unificadores de ancho cero dentro de algunos emoji, se eliminan, y un alias de más de 32 bytes se acorta
+
+[Notas de la versión completas](https://github.com/lightningnetwork/lnd/blob/v0.22.0-beta/docs/release-notes/release-notes-0.22.0.md)`,
+    de_DE: `LND auf 0.22.0-beta aktualisiert.
+
+- Schnelleres Aufholen der On-Chain-Wallet bei geringerem Speicherbedarf
+- Neue Kanäle sind immer Anchor-Kanäle: Peers ohne Anchor-Unterstützung können keine Kanäle mehr mit deinem Node öffnen, und du keine mehr mit ihnen. Bestehende Kanäle sind nicht betroffen
+- Verbundene Wallets und Apps, die Gebühren noch in sat/byte angeben, erhalten beim Öffnen oder Schließen von Kanälen oder beim On-Chain-Senden einen Fehler; aktualisiere sie auf eine Version, die sat/vbyte verwendet
+- Zeichen, die LND im Node-Alias nicht mehr akzeptiert, etwa die Nullbreiten-Verbinder in manchen Emoji, werden entfernt, und ein Alias über 32 Byte wird gekürzt
+
+[Vollständige Versionshinweise](https://github.com/lightningnetwork/lnd/blob/v0.22.0-beta/docs/release-notes/release-notes-0.22.0.md)`,
+    pl_PL: `Zaktualizowano LND do 0.22.0-beta.
+
+- Szybsze nadrabianie portfela on-chain przy mniejszym zużyciu pamięci
+- Nowe kanały są zawsze kanałami anchor: węzły bez obsługi anchor nie mogą już otwierać kanałów z twoim węzłem, a ty z nimi. Istniejące kanały pozostają bez zmian
+- Podłączone portfele i aplikacje, które wciąż podają opłaty w sat/byte, otrzymują błąd przy otwieraniu lub zamykaniu kanałów albo wysyłce on-chain; zaktualizuj je do wersji używającej sat/vbyte
+- Znaki, których LND nie akceptuje już w aliasie węzła, np. łączniki zerowej szerokości w niektórych emoji, są usuwane, a alias dłuższy niż 32 bajty jest skracany
+
+[Pełne informacje o wydaniu](https://github.com/lightningnetwork/lnd/blob/v0.22.0-beta/docs/release-notes/release-notes-0.22.0.md)`,
+    fr_FR: `LND mis à jour vers 0.22.0-beta.
+
+- Rattrapage du portefeuille on-chain plus rapide et moins gourmand en mémoire
+- Les nouveaux canaux sont toujours des canaux anchor : les pairs sans prise en charge anchor ne peuvent plus ouvrir de canaux avec votre nœud, ni vous avec eux. Les canaux existants ne sont pas affectés
+- Les portefeuilles et applications connectés qui fixent encore les frais en sat/byte reçoivent une erreur à l’ouverture ou la fermeture de canaux ou lors d’un envoi on-chain ; mettez-les à jour vers une version qui utilise sat/vbyte
+- Les caractères que LND n’accepte plus dans l’alias du nœud, comme les liants sans chasse de certains emoji, sont supprimés, et un alias de plus de 32 octets est raccourci
+
+[Notes de version complètes](https://github.com/lightningnetwork/lnd/blob/v0.22.0-beta/docs/release-notes/release-notes-0.22.0.md)`,
   },
   migrations: {
     up: async () => {},

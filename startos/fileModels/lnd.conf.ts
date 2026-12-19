@@ -38,6 +38,20 @@ const iniBoolean = z
   .optional()
   .catch(undefined)
 
+// LND refuses to start on a configured alias outside the BOLT 1 writer
+// categories or over 32 bytes (lnwire.NewNodeAlias). Strips and truncates to fit.
+const boltAliasDisallowed = /[^\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]/gu
+const toBoltAlias = (alias: string | undefined) => {
+  if (alias === undefined) return undefined
+  const encoder = new TextEncoder()
+  let fitted = ''
+  for (const char of alias.replace(boltAliasDisallowed, '')) {
+    if (encoder.encode(fitted + char).length > 32) break
+    fitted += char
+  }
+  return fitted || undefined
+}
+
 // This shape is loose, so a key deleted from it stays in the file, live and
 // unreachable — retire one with z.undefined().catch(undefined).
 export const shape = z.looseObject({
@@ -90,7 +104,7 @@ export const shape = z.looseObject({
   externalhosts: iniStringArray,
   'accept-keysend': iniBoolean,
   'accept-amp': iniBoolean,
-  alias: iniString,
+  alias: iniString.transform(toBoltAlias),
   color: iniString,
   'fee.url': iniString,
   externalip: iniStringArray,
