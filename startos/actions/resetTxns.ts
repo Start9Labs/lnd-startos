@@ -13,7 +13,7 @@ export const resetWalletTransactions = sdk.Action.withoutInput(
       "Resets the best synced height of the wallet back to its birthday, or genesis if the birthday isn't known. This is useful for picking up on-chain transactions that may have been missed by LND",
     ),
     warning: i18n(
-      'LND restarts if it is running, then clears its record of on-chain wallet transactions and rescans the blockchain to rebuild it.',
+      'LND restarts if it is running. After syncing, it clears unconfirmed on-chain wallet transactions and rescans from the wallet birthday, preserving confirmed transaction metadata.',
     ),
     allowedStatuses: 'any',
     group: null,

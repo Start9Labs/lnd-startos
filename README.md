@@ -114,7 +114,7 @@ Two further keys are forced absent for correctness rather than preference: **`db
 
 **On a pruned Bitcoin:** `routing.assumechanvalid` stops LND fetching the block behind every channel announcement, which a pruned node would have to pull from its peers one by one until LND stops answering. The graph is taken on trust from gossip, as LND does on Neutrino by default, and a closed channel leaves it once both directions are disabled or stop updating rather than when its funding output is spent. Only the routing graph is affected; LND watches the node's own channels on-chain either way. LND logs the key as deprecated on every start but still honours it.
 
-**Yours:** everything the config actions expose — alias and colour, channel and routing-fee policy, autopilot, performance flags, Tor settings, and the watchtower server and client.
+**Yours:** everything the config actions expose — alias and colour, channel and routing-fee policy, autopilot, performance flags, Tor settings, and the watchtower server and client. The file model replaces NUL characters in the alias and shortens unquoted aliases to 32 UTF-8 bytes without splitting a character. Quoted aliases are measured by LND after unquoting.
 
 ### store.json and startup-flags.json
 
@@ -195,8 +195,8 @@ Nine actions grouped under Configuration, each writing its own part of `lnd.conf
 
 Rescans the chain, rebuilding the wallet's transaction history. Run it when on-chain balances or transactions look wrong.
 
-- **What it changes:** sets a one-time flag and restarts LND, which does the rescan on its next start; the flag is cleared afterwards so it does not repeat.
-- **Cost:** a full rescan, which takes time proportional to the wallet's age.
+- **What it changes:** schedules a reset and restarts LND. The request stays pending until LND reaches `SERVER_ACTIVE` on a run with the reset enabled. A stop before that point can cause the next launch to repeat the work.
+- **Cost:** initial wallet sync followed by a full rescan, which takes time proportional to the wallet's age.
 - **Repeat safety:** safe to re-run. It asks for confirmation before running.
 
 ### Revoke Macaroons

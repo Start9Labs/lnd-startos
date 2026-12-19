@@ -578,7 +578,7 @@ const dict = {
   'Invoice details: ${amount} sats to ${destination}.': 595,
   'I decoded this invoice and confirmed its amount and destination': 596,
   'The invoice changed after review. Reopen the action and verify its details.': 598,
-  'LND restarts if it is running, then clears its record of on-chain wallet transactions and rescans the blockchain to rebuild it.': 603,
+  'LND restarts if it is running. After syncing, it clears unconfirmed on-chain wallet transactions and rescans from the wallet birthday, preserving confirmed transaction metadata.': 603,
   'The copy of channel.backup on every enabled target is replaced with the current one.': 604,
 
   // actions/configureChannelBackup.ts — the email target
@@ -661,6 +661,7 @@ const dict = {
   '${target}: the drive or network share holding the chosen shared volume is not available. Reconnect it; the copy resumes on its own.': 686,
   '${volume} (LND cannot write to it)': 687,
   '${target}: the volume selection changed during the backup operation. Try again.': 688,
+  'Use up to 32 UTF-8 bytes. Leave blank to let LND choose the alias.': 690,
 } as const
 
 /**
