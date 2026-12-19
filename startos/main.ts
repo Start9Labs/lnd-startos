@@ -67,6 +67,7 @@ import {
   mainMounts,
   mountVolumeTarget,
   neutrinoBundle,
+  runDaemonCommand,
   selfGrpcHost,
   selfRestUrl,
   sleep,
@@ -710,7 +711,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       })
       .addDaemon('lnd', {
         exec: {
-          fn: async (_, abort) => {
+          fn: async (sub, abort) => {
             const reset = await startupFlagsJson
               .read((flags) => flags.resetWalletTransactions)
               .once()
@@ -722,7 +723,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               '--db.use-native-sql',
             ]
             if (reset) command.push('--reset-wallet-transactions')
-            return { command }
+            return runDaemonCommand(effects, sub, { command }, abort)
           },
         },
         subcontainer: lndSub,
@@ -1484,15 +1485,21 @@ export const main = sdk.setupMain(async ({ effects }) => {
           'channel-backup-sub',
         ),
         exec: {
-          fn: async (sub) => ({
-            command: ['sh', backupAgentScript],
-            env: await mountVolumeTarget(
+          fn: async (sub, abort) =>
+            runDaemonCommand(
               effects,
               sub,
-              volume.target,
-              volume.grants,
+              {
+                command: ['sh', backupAgentScript],
+                env: await mountVolumeTarget(
+                  effects,
+                  sub,
+                  volume.target,
+                  volume.grants,
+                ),
+              },
+              abort,
             ),
-          }),
         },
         uses: volume,
         ready: {

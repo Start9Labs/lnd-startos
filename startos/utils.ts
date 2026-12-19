@@ -1,4 +1,4 @@
-import { T } from '@start9labs/start-sdk'
+import { daemons, SubContainer, T } from '@start9labs/start-sdk'
 import {
   rpcCookieName,
   rpcHostId as btcRpcHostId,
@@ -190,6 +190,26 @@ export async function sleep(ms: number, abort?: AbortSignal) {
     await delay(ms, undefined, { signal: abort })
   } catch (error) {
     if (!(error instanceof Error && error.name === 'AbortError')) throw error
+  }
+}
+
+/** A stop during spawn still terminates the spawned process. */
+export async function runDaemonCommand<M extends T.SDKManifest>(
+  effects: T.Effects,
+  subcontainer: SubContainer<M>,
+  options: daemons.ExecCommandOptions,
+  abort: AbortSignal,
+) {
+  abort.throwIfAborted()
+  const child = await daemons.runCommand<M>()(effects, subcontainer, options)
+  const stop = () => void child.term().catch(() => {})
+  abort.addEventListener('abort', stop, { once: true })
+  try {
+    if (abort.aborted) stop()
+    await child.wait()
+    return null
+  } finally {
+    abort.removeEventListener('abort', stop)
   }
 }
 
