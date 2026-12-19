@@ -717,7 +717,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
             abort.throwIfAborted()
             resetInFlight = reset ? Symbol() : null
             // Native SQL lives on the CLI, not the conf (see lnd.conf.ts).
-            const command = ['lnd', '--db.use-native-sql']
+            const command: [string, ...string[]] = [
+              'lnd',
+              '--db.use-native-sql',
+            ]
             if (reset) command.push('--reset-wallet-transactions')
             return { command }
           },

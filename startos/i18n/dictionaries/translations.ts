@@ -2249,7 +2249,7 @@ export default {
     600: 'délai dépassé',
     601: 'LND ne voit pas de nouveaux blocs',
     602: 'Bitcoin ne fournit pas de blocs à LND : LND ne peut donc pas voir les nouveaux blocs ni réagir à temps à une tentative de fraude sur un canal ou à un HTLC qui expire. Vérifiez le service Bitcoin. Dernière erreur : ${error}',
-    603: "LND redémarre s’il est en cours d’exécution. Après la synchronisation, il efface les transactions on-chain non confirmées du portefeuille et réanalyse la chaîne à partir de la date de création du portefeuille, en conservant les métadonnées des transactions confirmées.",
+    603: 'LND redémarre s’il est en cours d’exécution. Après la synchronisation, il efface les transactions on-chain non confirmées du portefeuille et réanalyse la chaîne à partir de la date de création du portefeuille, en conservant les métadonnées des transactions confirmées.',
     604: 'La copie de channel.backup sur chaque cible activée est remplacée par la version actuelle.',
     605: 'E-mail',
     606: 'Envoie channel.backup en pièce jointe via SMTP, vers n’importe quelle boîte de réception. Une restauration StartOS ne lit pas l’e-mail : conservez les messages et, après une restauration, donnez la pièce jointe la plus récente à « Restaurer les canaux depuis un fichier ».',
