@@ -38,6 +38,31 @@ const iniBoolean = z
   .optional()
   .catch(undefined)
 
+const quotedAliasNulOrBackslash = /(\\\\)|\\(?:000|x00|u0000|U00000000)|\0/g
+
+function fitConfiguredAlias(alias: string | undefined) {
+  const value = alias?.trim()
+  if (!value) return undefined
+
+  // The byte limit applies to the decoded Go string, not its INI spelling.
+  if (value.startsWith('"')) {
+    return value.replace(
+      quotedAliasNulOrBackslash,
+      (_, backslash: string | undefined) => backslash ?? '?',
+    )
+  }
+
+  // LND accepts legacy Unicode at startup but rejects NUL.
+  let bytes = 0
+  let fitted = ''
+  for (const char of value.replaceAll('\0', '?')) {
+    bytes += Buffer.byteLength(char)
+    if (bytes > 32) break
+    fitted += char
+  }
+  return fitted.trimEnd()
+}
+
 // This shape is loose, so a key deleted from it stays in the file, live and
 // unreachable — retire one with z.undefined().catch(undefined).
 export const shape = z.looseObject({
@@ -90,7 +115,7 @@ export const shape = z.looseObject({
   externalhosts: iniStringArray,
   'accept-keysend': iniBoolean,
   'accept-amp': iniBoolean,
-  alias: iniString,
+  alias: iniString.transform(fitConfiguredAlias),
   color: iniString,
   'fee.url': iniString,
   externalip: iniStringArray,
@@ -206,7 +231,9 @@ export const fullConfigSpec = InputSpec.of({
         ),
       },
     ],
-    footnote: `${i18n('Default')}: first 10 hex chars of node pubkey`,
+    footnote: i18n(
+      'Use up to 32 UTF-8 bytes. Leave blank to let LND choose the alias.',
+    ),
   }),
   color: Value.text({
     name: i18n('Color'),
@@ -901,7 +928,7 @@ export function fromLndConf(text: string): Record<string, string[]> {
 
   const formattedDictionary = Object.fromEntries(
     Object.entries(dictionary).map(([k, v]) => {
-      if (v.length === 1) {
+      if (v.length === 1 && k !== 'alias') {
         let innerVal: string | number | boolean
         if (!isNaN(Number(v[0]))) {
           innerVal = Number(v[0])

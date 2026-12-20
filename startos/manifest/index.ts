@@ -15,7 +15,7 @@ export const manifest = setupManifest({
   virtualNetworking: true,
   images: {
     lnd: {
-      // Built from ./Dockerfile: lnd v0.21.8-beta + the lndinit binary and the
+      // Built from ./Dockerfile: lnd v0.22.0-beta + the lndinit binary and the
       // sqlite3 CLI, both used by the bolt → SQLite migration
       // (startos/versions/v0.21.2-beta_5.ts, startos/sqliteBackend.ts).
       source: {

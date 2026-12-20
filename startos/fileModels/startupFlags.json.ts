@@ -36,6 +36,7 @@ export const startupFlagsJson = FileHelper.json(
     subpath: '/startup-flags.json',
   },
   z.looseObject({
+    // Remains pending until the LND launch carrying it reaches SERVER_ACTIVE.
     resetWalletTransactions: z.boolean().catch(false),
     restore: z.boolean().catch(false),
     notified: z.boolean().catch(false),

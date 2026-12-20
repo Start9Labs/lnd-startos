@@ -67,6 +67,7 @@ import {
   mainMounts,
   mountVolumeTarget,
   neutrinoBundle,
+  runDaemonCommand,
   selfGrpcHost,
   selfRestUrl,
   sleep,
@@ -240,8 +241,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   if (!startupFlags) {
     throw new Error('No startup-flags.json')
   }
-  const { resetWalletTransactions, restore, rotateMacaroonRootKey } =
-    startupFlags
+  const { restore, rotateMacaroonRootKey } = startupFlags
   let notified = startupFlags.notified
   let graphSyncPendingSince: number | null = null
   let blockProbe: {
@@ -339,9 +339,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
     await FileHelper.string(certPath).read().const(effects)
   }
 
-  // Native SQL lives on the CLI, not the conf (see lnd.conf.ts).
-  const lndArgs: string[] = ['--db.use-native-sql']
-
   const clearnetVpn = await storeJson.read((s) => s.clearnetVpn).const(effects)
   const vpn = clearnetVpn && parseWireguardConfig(clearnetVpn.config)
   if (vpn && 'error' in vpn) {
@@ -354,10 +351,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
     await rm(sdk.volumes.main.subpath(`./vpn/${vpnIface}.conf`), {
       force: true,
     })
-  }
-
-  if (resetWalletTransactions) {
-    lndArgs.push('--reset-wallet-transactions')
   }
 
   /**
@@ -656,6 +649,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     grants: T.GrantedSharedVolume[]
   }) => {
     const vpnStartedAt = Date.now()
+    let resetInFlight: symbol | null = null
     let lastLndState: string | null = null
     // A timeout means LND accepted the connection, so its last answer still stands.
     const lndStateNow = async (signal: AbortSignal) => {
@@ -716,12 +710,44 @@ export const main = sdk.setupMain(async ({ effects }) => {
         requires: [],
       })
       .addDaemon('lnd', {
-        exec: { command: ['lnd', ...lndArgs] },
+        exec: {
+          fn: async (sub, abort) => {
+            const reset = await startupFlagsJson
+              .read((flags) => flags.resetWalletTransactions)
+              .once()
+            abort.throwIfAborted()
+            resetInFlight = reset ? Symbol() : null
+            // Native SQL lives on the CLI, not the conf (see lnd.conf.ts).
+            const command: [string, ...string[]] = [
+              'lnd',
+              '--db.use-native-sql',
+            ]
+            if (reset) command.push('--reset-wallet-transactions')
+            return runDaemonCommand(effects, sub, { command }, abort)
+          },
+        },
         subcontainer: lndSub,
         ready: {
           display: i18n('LND Server'),
           fn: async (signal) => {
+            const reset = resetInFlight
             const { state, slow } = await lndStateNow(signal)
+            // SERVER_ACTIVE follows the startup rewind and rescan.
+            if (
+              reset &&
+              reset === resetInFlight &&
+              !slow &&
+              state === 'SERVER_ACTIVE'
+            ) {
+              const cleared = await attempt(
+                'failed to acknowledge wallet reset',
+                () =>
+                  startupFlagsJson.merge(effects, {
+                    resetWalletTransactions: false,
+                  }),
+              )
+              if (cleared && reset === resetInFlight) resetInFlight = null
+            }
             // Any non-success here stops every daemon that requires `lnd`.
             // WAITING_TO_START (255) is earliest in the state machine — the
             // wallet unlocker sub-server isn't up yet, so don't let the
@@ -753,8 +779,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
             const pending = coldStorage
               ? null
               : await storeJson.read((s) => s.pendingWalletPassword).once()
-            // Only unlockwallet applies a recovery window or a transaction reset.
-            const unlockOnly = restore || resetWalletTransactions
+            // Only unlockwallet applies a recovery window.
+            const unlockOnly = restore || resetInFlight !== null
             const rotation =
               pending ??
               (!unlockOnly && walletPassword === umbrelWalletPassword
@@ -934,18 +960,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
               }
               await sleep(10_000)
             }
-            // Cleared here, not from a dependent oneshot: a restart lands in
-            // the window between the two and arms the flag for every start after.
             const unresolvedChange =
               (rotation !== null || rotateRootKey) && opened === null
-            await startupFlagsJson.merge(effects, {
-              ...(changed || unresolvedChange
-                ? {}
-                : { resetWalletTransactions: false }),
-              ...(rotateRootKey && changed
-                ? { rotateMacaroonRootKey: false }
-                : {}),
-            })
+            if (rotateRootKey && changed) {
+              await startupFlagsJson.merge(effects, {
+                rotateMacaroonRootKey: false,
+              })
+            }
             const adopt =
               opened !== null && (opened !== walletPassword || pending !== null)
             if (adopt) {
@@ -1464,15 +1485,21 @@ export const main = sdk.setupMain(async ({ effects }) => {
           'channel-backup-sub',
         ),
         exec: {
-          fn: async (sub) => ({
-            command: ['sh', backupAgentScript],
-            env: await mountVolumeTarget(
+          fn: async (sub, abort) =>
+            runDaemonCommand(
               effects,
               sub,
-              volume.target,
-              volume.grants,
+              {
+                command: ['sh', backupAgentScript],
+                env: await mountVolumeTarget(
+                  effects,
+                  sub,
+                  volume.target,
+                  volume.grants,
+                ),
+              },
+              abort,
             ),
-          }),
         },
         uses: volume,
         ready: {
