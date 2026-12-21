@@ -147,17 +147,27 @@ const paymentsRpcMethods = [
   '/invoicesrpc.Invoices/CancelInvoice',
 ] as const
 
+// Never add a method that can pay, or that returns another app's invoices.
+const invoiceRpcMethods = [
+  '/lnrpc.Lightning/AddInvoice',
+  '/lnrpc.Lightning/LookupInvoice',
+] as const
+
+const bakeTier = (tier: string, methods: readonly string[]) =>
+  `rm -f ${tier}/.macaroon
+timeout 25 lncli --rpcserver=${selfGrpcHost} bakemacaroon --save_to ${tier}/.macaroon ${methods.map((method) => `uri:${method}`).join(' ')}
+mv ${tier}/.macaroon ${tier}/${tier}.macaroon`
+
 export const exportCredentials = `set -e
 cd ${publicDir}
-mkdir -p payments readonly admin
-rm -f payments/.macaroon
-timeout 25 lncli --rpcserver=${selfGrpcHost} bakemacaroon --save_to payments/.macaroon ${paymentsRpcMethods.map((method) => `uri:${method}`).join(' ')}
-mv payments/.macaroon payments/payments.macaroon
+mkdir -p invoice payments readonly admin
+${bakeTier('invoice', invoiceRpcMethods)}
+${bakeTier('payments', paymentsRpcMethods)}
 cp ${lndDataDir}/data/chain/bitcoin/mainnet/readonly.macaroon readonly/.macaroon
 mv readonly/.macaroon readonly/readonly.macaroon
 cp ${lndDataDir}/data/chain/bitcoin/mainnet/admin.macaroon admin/.macaroon
 mv admin/.macaroon admin/admin.macaroon
-for tier in payments readonly admin; do
+for tier in invoice payments readonly admin; do
   cp ${lndDataDir}/tls.cert $tier/.tls.cert
   mv $tier/.tls.cert $tier/tls.cert
 done`
