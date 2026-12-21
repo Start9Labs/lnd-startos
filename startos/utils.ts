@@ -147,20 +147,45 @@ const paymentsRpcMethods = [
   '/invoicesrpc.Invoices/CancelInvoice',
 ] as const
 
+// Keep this tier receive-only. LookupInvoice does not enforce per-app access.
+const invoiceRpcMethods = [
+  '/lnrpc.Lightning/AddInvoice',
+  '/lnrpc.Lightning/LookupInvoice',
+] as const
+
+function exportTier(tier: string, stageMacaroon: (tempPath: string) => string) {
+  const tempMacaroon = `${tier}/.macaroon`
+  const tempCert = `${tier}/.tls.cert`
+  return `mkdir -p ${tier}
+rm -f ${tempMacaroon}
+${stageMacaroon(tempMacaroon)}
+mv ${tempMacaroon} ${tier}/${tier}.macaroon
+cp ${lndDataDir}/tls.cert ${tempCert}
+mv ${tempCert} ${tier}/tls.cert`
+}
+
+const bakeTier = (tier: string, methods: readonly string[]) => {
+  const permissions = methods.map((method) => `uri:${method}`).join(' ')
+  return exportTier(
+    tier,
+    (path) =>
+      `timeout 25 lncli --rpcserver=${selfGrpcHost} bakemacaroon --save_to ${path} ${permissions}`,
+  )
+}
+
+const copyTier = (tier: 'readonly' | 'admin') =>
+  exportTier(
+    tier,
+    (path) =>
+      `cp ${lndDataDir}/data/chain/bitcoin/mainnet/${tier}.macaroon ${path}`,
+  )
+
 export const exportCredentials = `set -e
 cd ${publicDir}
-mkdir -p payments readonly admin
-rm -f payments/.macaroon
-timeout 25 lncli --rpcserver=${selfGrpcHost} bakemacaroon --save_to payments/.macaroon ${paymentsRpcMethods.map((method) => `uri:${method}`).join(' ')}
-mv payments/.macaroon payments/payments.macaroon
-cp ${lndDataDir}/data/chain/bitcoin/mainnet/readonly.macaroon readonly/.macaroon
-mv readonly/.macaroon readonly/readonly.macaroon
-cp ${lndDataDir}/data/chain/bitcoin/mainnet/admin.macaroon admin/.macaroon
-mv admin/.macaroon admin/admin.macaroon
-for tier in payments readonly admin; do
-  cp ${lndDataDir}/tls.cert $tier/.tls.cert
-  mv $tier/.tls.cert $tier/tls.cert
-done`
+${bakeTier('payments', paymentsRpcMethods)}
+${copyTier('readonly')}
+${copyTier('admin')}
+${bakeTier('invoice', invoiceRpcMethods)}`
 
 export type GetInfo = {
   identity_pubkey: string
